@@ -1,11 +1,34 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>strona</title>
-</head>
-<body>
-    
-</body>
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Wydarzenia i zapisy</title>
+  </head>
+  <body>
+    <h1>Wydarzenia</h1>
+    <ul id="lista"></ul>
+
+    <script>
+      const lista = document.getElementById("lista");
+
+      fetch("http://localhost:8000/api/events")
+        .then((response) => response.json())
+        .then((events) => {
+          for (const e of events) {
+            const data = e.starts_at.replace("T", " ").slice(0, 16);
+            const li = document.createElement("li");
+            li.textContent = [
+              `${e.title} - ${data}`,
+              `${e.location}, ${e.address}, ${e.city}`,
+              `Ile miejsc: ${e.capacity}`,
+              e.description,
+            ].join("\n");
+            lista.appendChild(li);
+          }
+        })
+        .catch(() => {
+          lista.textContent = "Nie udało się pobrać wydarzeń z backendu";
+        });
+    </script>
+  </body>
 </html>
