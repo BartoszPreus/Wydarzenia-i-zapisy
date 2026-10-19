@@ -1,26 +1,23 @@
+
+import os
+import psycopg
 from fastapi import FastAPI
+from psycopg.rows import dict_row
+
+
 
 app = FastAPI()
 
 @app.get("/api/events")
 def get_events():
-    return [
-        {
-            "id": 1,
-            "title": "Pierwszy meetup studencki",
-            "Description": "Spotkanie dla członków kół naukowych",
-            "city": "Poznań"
-        },
-        {
-            "id": 2,
-            "title": "Drugi meetup studencki",
-            "Description": "Spotkanie dla członków samorządu studenckiego",
-            "city": "Poznań"
-        },
-        {
-            "id": 3,
-            "title": "Trzeci meetup studencki",
-            "Description": "Spotkanie dla członków organizacji studenckich",
-            "city": "Poznań"
-        },
-    ]
+    with psycopg.connect(
+        os.environ["DATABASE_URL"],
+        row_factory=dict_row,
+    ) as connection:
+        result = connection.execute(
+            "SELECT id, title, description, city FROM events ORDER BY id"
+        )
+
+        events = result.fetchall()
+
+    return events
