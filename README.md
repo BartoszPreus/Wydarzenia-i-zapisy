@@ -31,7 +31,22 @@ Adresy:
 - Frontend: http://localhost:8080
 - Lista wydarzeń w API: http://localhost:8000/api/events
 
-Obecnie API udostępnia `GET /api/events`, który zwraca listę wydarzeń w formacie JSON.
+## API
+
+API zwraca dane w formacie JSON.
+
+- `GET /api/events` — zwraca tablicę wydarzeń, kod `200`.
+- `GET /api/events/{event_id}` — zwraca pojedynczy obiekt wydarzenia, kod `200`.
+
+Obiekt wydarzenia zawiera pola: `id`, `title`, `description`, `starts_at`, `location`, `address`, `city`, `capacity`.
+
+Jeżeli wydarzenie o podanym identyfikatorze nie istnieje, API zwraca kod `404` oraz:
+
+```json
+{
+  "detail": "Nie znaleziono wydarzenia"
+}
+```
 
 ## Dane bazy
 

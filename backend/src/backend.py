@@ -2,7 +2,7 @@ import os
 
 import psycopg
 from psycopg.rows import dict_row
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
@@ -26,3 +26,24 @@ def get_events():
             FROM events
             ORDER BY starts_at
         """).fetchall()
+
+@app.get("/api/events/{event_id}")
+def get_event(event_id: int):
+    with get_connection() as conn:
+        event = conn.execute(
+            """
+            SELECT id, title, description, starts_at,
+                   location, address, city, capacity
+            FROM events
+            WHERE id = %s
+            """,
+            (event_id,),
+        ).fetchone()
+
+    if event is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Nie znaleziono wydarzenia",
+        )
+
+    return event
