@@ -112,7 +112,19 @@ Jeżeli zapis nie istnieje, API zwraca kod `404`:
   "detail": "Nie znaleziono zapisu"
 }
 ```
+### Sprawdzenie działania backendu
 
+`GET /health`
+
+Endpoint potwierdza, że backend działa i obsługuje żądania HTTP. Zwraca kod `200` oraz:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+Ten wariant endpointu nie sprawdza połączenia z bazą danych.
 
 ## Dane bazy
 

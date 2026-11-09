@@ -118,3 +118,7 @@ def delete_registration(registration_id: int):
         )
 
     return {"message": "Zapis anulowany"}
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
