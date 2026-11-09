@@ -1,23 +1,28 @@
-
 import os
+
 import psycopg
-from fastapi import FastAPI
 from psycopg.rows import dict_row
-
-
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
 
+app.add_middleware(CORSMiddleware, allow_origins=["*"])
+
+def get_connection():
+    return psycopg.connect(
+        host="db",
+        dbname=os.environ["POSTGRES_DB"],
+        user=os.environ["POSTGRES_USER"],
+        password=os.environ["POSTGRES_PASSWORD"],
+        row_factory=dict_row
+    )
+
 @app.get("/api/events")
 def get_events():
-    with psycopg.connect(
-        os.environ["DATABASE_URL"],
-        row_factory=dict_row,
-    ) as connection:
-        result = connection.execute(
-            "SELECT id, title, description, city FROM events ORDER BY id"
-        )
-
-        events = result.fetchall()
-
-    return events
+    with get_connection() as conn:
+         return conn.execute("""
+            SELECT id, title, description, starts_at, location, address, city, capacity
+            FROM events
+            ORDER BY starts_at
+        """).fetchall()
