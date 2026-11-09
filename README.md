@@ -47,6 +47,50 @@ Jeżeli wydarzenie o podanym identyfikatorze nie istnieje, API zwraca kod `404` 
   "detail": "Nie znaleziono wydarzenia"
 }
 ```
+### Zapisywanie uczestnika
+
+`POST /api/events/{event_id}/registrations`
+
+Żądanie przyjmuje JSON z wymaganymi polami `name` i `email`:
+
+```json
+{
+  "name": "Anna Nowak",
+  "email": "anna@example.com"
+}
+```
+
+Imię musi mieć od 1 do 100 znaków po usunięciu początkowych i końcowych białych znaków. E-mail musi mieć podstawowy format adresu i maksymalnie 255 znaków.
+
+Poprawny zapis zwraca kod `201` i utworzony rekord, przykładowo:
+
+```json
+{
+  "id": 2,
+  "event_id": 1,
+  "name": "Anna Nowak",
+  "email": "anna@example.com"
+}
+```
+
+Identyfikator zapisu jest nadawany automatycznie.
+
+Błędne dane zwracają kod `400`:
+
+```json
+{
+  "detail": "Nieprawidłowe dane wejściowe"
+}
+```
+
+Nieistniejące wydarzenie zwraca kod `404`:
+
+```json
+{
+  "detail": "Nie znaleziono wydarzenia"
+}
+```
+
 
 ## Dane bazy
 
