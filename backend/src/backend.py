@@ -72,7 +72,6 @@ def get_event(event_id: int):
             status_code=404,
             detail="Nie znaleziono wydarzenia",
         )
-
     return event
 
 
@@ -98,5 +97,24 @@ def create_registration(event_id: int, data: RegistrationCreate):
             """,
             (event_id, data.name, data.email),
         ).fetchone()
-
     return registration
+
+@app.delete("/api/registrations/{registration_id}")
+def delete_registration(registration_id: int):
+    with get_connection() as conn:
+        registration = conn.execute(
+            """
+            DELETE FROM registrations
+            WHERE id = %s
+            RETURNING id
+            """,
+            (registration_id,),
+        ).fetchone()
+
+    if registration is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Nie znaleziono zapisu",
+        )
+
+    return {"message": "Zapis anulowany"}

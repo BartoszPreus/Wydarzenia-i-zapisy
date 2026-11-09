@@ -91,6 +91,28 @@ Nieistniejące wydarzenie zwraca kod `404`:
 }
 ```
 
+### Anulowanie zapisu
+
+`DELETE /api/registrations/{registration_id}`
+
+Parametr `registration_id` oznacza identyfikator zapisu zwrócony podczas tworzenia go przez POST. Żądanie nie wymaga treści JSON.
+
+Poprawne anulowanie zwraca kod `200`:
+
+```json
+{
+  "message": "Zapis anulowany"
+}
+```
+
+Jeżeli zapis nie istnieje, API zwraca kod `404`:
+
+```json
+{
+  "detail": "Nie znaleziono zapisu"
+}
+```
+
 
 ## Dane bazy
 
