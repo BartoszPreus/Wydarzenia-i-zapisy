@@ -1,0 +1,137 @@
+# Wydarzenia i zapisy
+
+Projekt na przedmiot Metody Wirtualizacji. Aplikacja składa się z backendu FastAPI, bazy PostgreSQL i frontendu HTML/JavaScript serwowanego przez nginx.
+
+## Konfiguracja
+
+Przed pierwszym uruchomieniem skopiuj przykładową konfigurację:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Zmienne w pliku `.env`:
+
+- `POSTGRES_DB` — nazwa bazy danych.
+- `POSTGRES_USER` — użytkownik bazy danych.
+- `POSTGRES_PASSWORD` — hasło użytkownika bazy danych.
+
+Plik `.env.example` zawiera przykładowe wartości. Lokalny `.env` jest pomijany przez Git.
+
+## Uruchomienie
+
+Uruchom Docker Desktop, a następnie wykonaj w katalogu projektu:
+
+```powershell
+docker compose up -d --build
+```
+
+Adresy:
+
+- Frontend: http://localhost:8080
+- Lista wydarzeń w API: http://localhost:8000/api/events
+
+## API
+
+API zwraca dane w formacie JSON.
+
+- `GET /api/events` — zwraca tablicę wydarzeń, kod `200`.
+- `GET /api/events/{event_id}` — zwraca pojedynczy obiekt wydarzenia, kod `200`.
+
+Obiekt wydarzenia zawiera pola: `id`, `title`, `description`, `starts_at`, `location`, `address`, `city`, `capacity`.
+
+Jeżeli wydarzenie o podanym identyfikatorze nie istnieje, API zwraca kod `404` oraz:
+
+```json
+{
+  "detail": "Nie znaleziono wydarzenia"
+}
+```
+### Zapisywanie uczestnika
+
+`POST /api/events/{event_id}/registrations`
+
+Żądanie przyjmuje JSON z wymaganymi polami `name` i `email`:
+
+```json
+{
+  "name": "Anna Nowak",
+  "email": "anna@example.com"
+}
+```
+
+Imię musi mieć od 1 do 100 znaków po usunięciu początkowych i końcowych białych znaków. E-mail musi mieć podstawowy format adresu i maksymalnie 255 znaków.
+
+Poprawny zapis zwraca kod `201` i utworzony rekord, przykładowo:
+
+```json
+{
+  "id": 2,
+  "event_id": 1,
+  "name": "Anna Nowak",
+  "email": "anna@example.com"
+}
+```
+
+Identyfikator zapisu jest nadawany automatycznie.
+
+Błędne dane zwracają kod `400`:
+
+```json
+{
+  "detail": "Nieprawidłowe dane wejściowe"
+}
+```
+
+Nieistniejące wydarzenie zwraca kod `404`:
+
+```json
+{
+  "detail": "Nie znaleziono wydarzenia"
+}
+```
+
+### Anulowanie zapisu
+
+`DELETE /api/registrations/{registration_id}`
+
+Parametr `registration_id` oznacza identyfikator zapisu zwrócony podczas tworzenia go przez POST. Żądanie nie wymaga treści JSON.
+
+Poprawne anulowanie zwraca kod `200`:
+
+```json
+{
+  "message": "Zapis anulowany"
+}
+```
+
+Jeżeli zapis nie istnieje, API zwraca kod `404`:
+
+```json
+{
+  "detail": "Nie znaleziono zapisu"
+}
+```
+### Sprawdzenie działania backendu
+
+`GET /health`
+
+Endpoint potwierdza, że backend działa i obsługuje żądania HTTP. Zwraca kod `200` oraz:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+Ten wariant endpointu nie sprawdza połączenia z bazą danych.
+
+## Dane bazy
+
+Dane PostgreSQL są przechowywane w nazwanym wolumenie `db_data`. Plik `database/init.sql` tworzy schemat i dane początkowe przy inicjalizacji pustej bazy.
+
+Zatrzymanie projektu z zachowaniem danych:
+
+```powershell
+docker compose down
+```
