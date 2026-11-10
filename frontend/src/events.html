@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Szczegóły wydarzenia</title>
+  </head>
+  <body>
+    <a href="index.html">Wróć do listy</a>
+
+    <h1 id="tytul">Szczegóły wydarzenia</h1>
+    <p id="komunikat" role="status">Ładowanie...</p>
+
+    <div id="szczegoly" hidden>
+      <p id="termin"></p>
+      <p id="miejsce"></p>
+      <p id="limit"></p>
+      <p id="opis"></p>
+    </div>
+
+    <script>
+      const eventId = new URLSearchParams(window.location.search).get("id");
+      const komunikat = document.getElementById("komunikat");
+
+      if (!eventId) {
+        komunikat.textContent = "Nie podano identyfikatora wydarzenia.";
+      } else {
+        fetch(
+          `http://localhost:8000/api/events/${encodeURIComponent(eventId)}`
+        )
+          .then((response) => {
+            if (response.status === 404) {
+              throw new Error("Nie znaleziono wydarzenia.");
+            }
+
+            if (!response.ok) {
+              throw new Error("Nie udało się pobrać wydarzenia.");
+            }
+
+            return response.json();
+          })
+          .then((event) => {
+            document.getElementById("tytul").textContent = event.title;
+
+            document.getElementById("termin").textContent =
+              "Termin: " + event.starts_at.replace("T", " ").slice(0, 16);
+
+            document.getElementById("miejsce").textContent =
+              `Miejsce: ${event.location}, ${event.address}, ${event.city}`;
+
+            document.getElementById("limit").textContent =
+              "Limit miejsc: " + event.capacity;
+
+            document.getElementById("opis").textContent = event.description;
+
+            komunikat.textContent = "";
+            document.getElementById("szczegoly").hidden = false;
+          })
+          .catch((error) => {
+            komunikat.textContent = error.message;
+          });
+      }
+    </script>
+  </body>
+</html>

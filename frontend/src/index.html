@@ -12,7 +12,13 @@
       const lista = document.getElementById("lista");
 
       fetch("http://localhost:8000/api/events")
-        .then((response) => response.json())
+        .then((response) => {
+        if (!response.ok) {
+          throw new Error("Nie udało się pobrać wydarzeń");
+        }
+
+        return response.json();
+      })
         .then((events) => {
           for (const e of events) {
             const data = e.starts_at.replace("T", " ").slice(0, 16);
@@ -23,6 +29,10 @@
               `Ile miejsc: ${e.capacity}`,
               e.description,
             ].join("\n");
+            const link = document.createElement("a");
+            link.href = `event.html?id=${e.id}`;
+            link.textContent = " — Szczegóły";
+            li.appendChild(link);
             lista.appendChild(li);
           }
         })
