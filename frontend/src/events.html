@@ -16,6 +16,23 @@
       <p id="miejsce"></p>
       <p id="limit"></p>
       <p id="opis"></p>
+      <h2>Zapis na wydarzenie</h2>
+
+      <form id="formularz">
+        <p>
+          <label for="imie">Imię:</label>
+          <input id="imie" type="text" maxlength="100" required />
+        </p>
+
+        <p>
+          <label for="email">E-mail:</label>
+          <input id="email" type="email" maxlength="255" required />
+        </p>
+
+        <button id="zapisz" type="submit">Zapisz się</button>
+      </form>
+
+<button id="anuluj" type="button" hidden>Anuluj zapis</button>
     </div>
 
     <script>
@@ -60,6 +77,79 @@
             komunikat.textContent = error.message;
           });
       }
+      const formularz = document.getElementById("formularz");
+      const zapisz = document.getElementById("zapisz");
+      const anuluj = document.getElementById("anuluj");
+
+      let registrationId = null;
+
+      formularz.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        zapisz.disabled = true;
+        komunikat.textContent = "Zapisywanie...";
+
+        try {
+          const response = await fetch(
+            `http://localhost:8000/api/events/${encodeURIComponent(eventId)}/registrations`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                name: document.getElementById("imie").value,
+                email: document.getElementById("email").value,
+              }),
+            }
+          );
+
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.detail || "Nie udało się zapisać.");
+          }
+
+          registrationId = result.id;
+          anuluj.hidden = false;
+
+          komunikat.textContent =
+            `Zapisano na wydarzenie. Numer zapisu: ${registrationId}.`;
+        } catch (error) {
+          komunikat.textContent = error.message;
+          zapisz.disabled = false;
+        }
+      });
+      anuluj.addEventListener("click", async () => {
+      anuluj.disabled = true;
+      komunikat.textContent = "Anulowanie...";
+
+      try {
+        const response = await fetch(
+          `http://localhost:8000/api/registrations/${registrationId}`,
+          {
+            method: "DELETE",
+          }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.detail || "Nie udało się anulować zapisu.");
+        }
+
+        registrationId = null;
+        anuluj.hidden = true;
+        zapisz.disabled = false;
+        formularz.reset();
+
+        komunikat.textContent = result.message;
+      } catch (error) {
+        komunikat.textContent = error.message;
+      } finally {
+        anuluj.disabled = false;
+      }
+    });
     </script>
   </body>
 </html>
