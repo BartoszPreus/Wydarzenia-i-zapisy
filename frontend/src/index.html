@@ -2,33 +2,84 @@
 <html lang="pl">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Wydarzenia i zapisy</title>
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <h1>Wydarzenia</h1>
-    <ul id="lista"></ul>
+    <main>
+      <h1>Wydarzenia</h1>
+      <ul id="event-list" class="events"></ul>
+      <p id="message" class="message">Ładowanie wydarzeń…</p>
+    </main>
 
     <script>
-      const lista = document.getElementById("lista");
+      const API = "http://localhost:8000";
+      const list = document.getElementById("event-list");
+      const message = document.getElementById("message");
 
-      fetch("http://localhost:8000/api/events")
-        .then((response) => response.json())
-        .then((events) => {
-          for (const e of events) {
-            const data = e.starts_at.replace("T", " ").slice(0, 16);
-            const li = document.createElement("li");
-            li.textContent = [
-              `${e.title} - ${data}`,
-              `${e.location}, ${e.address}, ${e.city}`,
-              `Ile miejsc: ${e.capacity}`,
-              e.description,
-            ].join("\n");
-            lista.appendChild(li);
+      function makeElement(tag, className, text) {
+        const el = document.createElement(tag);
+        if (className) el.className = className;
+        if (text !== undefined) el.textContent = text;
+        return el;
+      }
+
+      async function showEvents() {
+        try {
+          const response = await fetch(`${API}/api/events`);
+          const events = await response.json();
+
+          if (events.length === 0) {
+            message.textContent = "Nie ma jeszcze żadnych wydarzeń.";
+            return;
           }
-        })
-        .catch(() => {
-          lista.textContent = "Nie udało się pobrać wydarzeń z backendu";
-        });
+          message.textContent = "";
+
+          for (const event of events) {
+            const start = new Date(event.starts_at);
+
+            const dateBox = makeElement("div", "date");
+            dateBox.append(
+              makeElement("span", "day", start.getDate()),
+              makeElement(
+                "span",
+                "month",
+                start.toLocaleDateString("pl-PL", { month: "short" }),
+              ),
+            );
+
+            const link = makeElement("a", null, event.title);
+            link.href = `event.html?id=${event.id}`;
+            const title = makeElement("h2");
+            title.append(link);
+
+            const time = start.toLocaleTimeString("pl-PL", {
+              hour: "2-digit",
+              minute: "2-digit",
+            });
+            const info = makeElement("div");
+            info.append(
+              title,
+              makeElement(
+                "p",
+                null,
+                `${time}, ${event.location}, ${event.city}`,
+              ),
+            );
+
+            const li = makeElement("li", "event");
+            li.append(dateBox, info);
+            list.append(li);
+          }
+        } catch {
+          message.textContent =
+            "Nie udało się pobrać wydarzeń. Sprawdź, czy backend działa.";
+          message.className = "message error";
+        }
+      }
+
+      showEvents();
     </script>
   </body>
 </html>

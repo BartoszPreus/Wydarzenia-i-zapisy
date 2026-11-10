@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wydarzenie – Wydarzenia i zapisy</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <a class="back-link" href="index.html">Wszystkie wydarzenia</a>
+
+      <article id="event">
+        <p id="message" class="message">Ładowanie wydarzenia…</p>
+      </article>
+
+      <div id="forms" class="forms" hidden>
+        <section>
+          <h2>Zapisz się</h2>
+          <form id="registration-form">
+            <label
+              >Imię i nazwisko
+              <input id="name" required maxlength="100" />
+            </label>
+            <label
+              >E-mail
+              <input id="email" type="email" required maxlength="255" />
+            </label>
+            <button type="submit">Zapisz się</button>
+            <p id="registration-message" class="message" aria-live="polite"></p>
+          </form>
+        </section>
+
+        <section>
+          <h2>Anuluj zapis</h2>
+          <form id="cancel-form">
+            <label
+              >Numer zapisu
+              <input id="registration-id" type="number" min="1" required />
+            </label>
+            <button type="submit" class="secondary">Anuluj zapis</button>
+            <p id="cancel-message" class="message" aria-live="polite"></p>
+          </form>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const API = "http://localhost:8000";
+
+      const id = new URLSearchParams(location.search).get("id");
+
+      const eventSection = document.getElementById("event");
+      const message = document.getElementById("message");
+      const forms = document.getElementById("forms");
+
+      function makeElement(tag, className, text) {
+        const el = document.createElement(tag);
+        if (className) el.className = className;
+        if (text !== undefined) el.textContent = text;
+        return el;
+      }
+
+      function showMessage(target, text, type) {
+        target.textContent = text;
+        target.className = `message ${type}`;
+      }
+
+      // ---------- details view ----------
+
+      async function showEvent() {
+        if (!id) {
+          showMessage(
+            message,
+            "Nie podano wydarzenia. Wybierz je z listy.",
+            "error",
+          );
+          return;
+        }
+        try {
+          const response = await fetch(`${API}/api/events/${id}`);
+          if (!response.ok) {
+            showMessage(
+              message,
+              "Nie ma takiego wydarzenia. Wybierz je z listy.",
+              "error",
+            );
+            return;
+          }
+          const eventData = await response.json();
+          const start = new Date(eventData.starts_at);
+          const when = start.toLocaleString("pl-PL", {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+
+          const details = makeElement("dl", "details");
+          const fields = [
+            ["Kiedy", when],
+            ["Gdzie", eventData.location],
+            ["Adres", `${eventData.address}, ${eventData.city}`],
+            ["Liczba miejsc", eventData.capacity],
+          ];
+          for (const [label, value] of fields) {
+            details.append(
+              makeElement("dt", null, label),
+              makeElement("dd", null, value),
+            );
+          }
+
+          eventSection.replaceChildren(
+            makeElement("h1", null, eventData.title),
+            details,
+            makeElement("p", "description", eventData.description),
+          );
+          document.title = `${eventData.title} – Wydarzenia i zapisy`;
+          forms.hidden = false;
+        } catch {
+          showMessage(
+            message,
+            "Nie udało się połączyć z backendem. Sprawdź, czy działa.",
+            "error",
+          );
+        }
+      }
+      // ---------- registration ----------
+
+      const registrationForm = document.getElementById("registration-form");
+      const registrationMessage = document.getElementById(
+        "registration-message",
+      );
+
+      registrationForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        const payload = {
+          name: document.getElementById("name").value,
+          email: document.getElementById("email").value,
+        };
+
+        try {
+          const response = await fetch(
+            `${API}/api/events/${id}/registrations`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            },
+          );
+
+          if (response.status === 201) {
+            const registration = await response.json();
+            showMessage(
+              registrationMessage,
+              `Zapisano. Twój numer zapisu to ${registration.id}. Zachowaj go, przyda się do anulowania.`,
+              "success",
+            );
+            registrationForm.reset();
+            document.getElementById("registration-id").value = registration.id;
+          } else if (response.status === 400) {
+            showMessage(
+              registrationMessage,
+              "Sprawdź dane: podaj imię i poprawny adres e-mail.",
+              "error",
+            );
+          } else if (response.status === 404) {
+            showMessage(
+              registrationMessage,
+              "To wydarzenie już nie istnieje.",
+              "error",
+            );
+          } else {
+            showMessage(
+              registrationMessage,
+              "Nie udało się zapisać. Spróbuj ponownie.",
+              "error",
+            );
+          }
+        } catch {
+          showMessage(
+            registrationMessage,
+            "Nie udało się połączyć z backendem.",
+            "error",
+          );
+        }
+      });
+
+      // ---------- cancellation ----------
+
+      const cancelForm = document.getElementById("cancel-form");
+      const cancelMessage = document.getElementById("cancel-message");
+
+      cancelForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const registrationId = document.getElementById("registration-id").value;
+
+        try {
+          const response = await fetch(
+            `${API}/api/registrations/${registrationId}`,
+            { method: "DELETE" },
+          );
+
+          if (response.ok) {
+            showMessage(
+              cancelMessage,
+              `Zapis numer ${registrationId} został anulowany.`,
+              "success",
+            );
+            cancelForm.reset();
+          } else if (response.status === 404) {
+            showMessage(
+              cancelMessage,
+              `Nie ma zapisu o numerze ${registrationId}. Sprawdź numer.`,
+              "error",
+            );
+          } else {
+            showMessage(
+              cancelMessage,
+              "Nie udało się anulować zapisu. Spróbuj ponownie.",
+              "error",
+            );
+          }
+        } catch {
+          showMessage(
+            cancelMessage,
+            "Nie udało się połączyć z backendem.",
+            "error",
+          );
+        }
+      });
+
+      showEvent();
+    </script>
+  </body>
+</html>

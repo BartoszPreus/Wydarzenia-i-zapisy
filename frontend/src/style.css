@@ -1,0 +1,154 @@
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  background-color: #f4f6f9;
+  color: #1c2430;
+  margin: 0;
+}
+
+main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 40px 20px;
+}
+
+h1 {
+  font-size: 32px;
+  margin-top: 0;
+}
+
+a {
+  color: #2b4c9b;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+.event {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  background-color: white;
+  border: 1px solid #d8dee6;
+  border-radius: 10px;
+  padding: 15px 20px;
+  margin-bottom: 12px;
+}
+
+.date {
+  width: 60px;
+  padding-right: 15px;
+  border-right: 1px solid #d8dee6;
+  text-align: center;
+}
+
+.day {
+  display: block;
+  font-size: 30px;
+  font-weight: bold;
+}
+
+.month {
+  display: block;
+  color: #5b6675;
+}
+
+.event h2 {
+  font-size: 18px;
+  margin: 0 0 4px;
+}
+
+.event p {
+  color: #5b6675;
+  margin: 0;
+}
+
+.back-link {
+  display: inline-block;
+  margin-bottom: 20px;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  row-gap: 6px;
+}
+
+.details dt {
+  color: #5b6675;
+}
+
+.details dd {
+  margin: 0;
+}
+
+.description {
+  margin-bottom: 30px;
+}
+
+.forms {
+  display: flex;
+  gap: 15px;
+}
+
+.forms[hidden] {
+  display: none;
+}
+
+.forms section {
+  flex: 1;
+  background-color: white;
+  border: 1px solid #d8dee6;
+  border-radius: 10px;
+  padding: 20px;
+}
+
+.forms h2 {
+  font-size: 18px;
+  margin-top: 0;
+}
+
+label {
+  display: block;
+  font-weight: bold;
+  margin-bottom: 10px;
+}
+
+input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 5px;
+  padding: 8px;
+  font-family: inherit;
+  font-size: 16px;
+  border: 1px solid #d8dee6;
+  border-radius: 6px;
+}
+
+button {
+  background-color: #2b4c9b;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  padding: 10px 16px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button.secondary {
+  background-color: white;
+  color: #2b4c9b;
+  border: 1px solid #2b4c9b;
+}
+
+.success {
+  color: #1f7a4d;
+}
+
+.error {
+  color: #b42318;
+}
