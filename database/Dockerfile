@@ -1,2 +1,2 @@
-FROM posgres:16
+FROM postgres:17
 COPY init.sql /docker-entrypoint-initdb.d/
