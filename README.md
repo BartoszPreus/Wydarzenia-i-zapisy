@@ -135,3 +135,34 @@ Zatrzymanie projektu z zachowaniem danych:
 ```powershell
 docker compose down
 ```
+
+## Frontend
+
+Aplikacja udostępnia dwa widoki:
+
+- `index.html` — lista wydarzeń z odnośnikami do szczegółów.
+- `events.html?id=1` — szczegóły wybranego wydarzenia, formularz zapisu i anulowanie zapisu.
+
+Frontend komunikuje się wyłącznie z API backendu.
+
+Przycisk anulowania dotyczy zapisu utworzonego na aktualnie otwartej stronie. Po odświeżeniu numer zapisu nie jest pamiętany przez frontend, ale sam zapis pozostaje w bazie.
+
+## Healthchecki i kolejność uruchamiania
+
+Przy uruchamianiu projektu:
+
+1. PostgreSQL uzyskuje status `healthy` po poprawnym sprawdzeniu przez `pg_isready`.
+2. Backend rozpoczyna uruchamianie po uzyskaniu gotowości przez bazę.
+3. Healthcheck backendu wywołuje `/health`.
+4. Frontend rozpoczyna uruchamianie po uzyskaniu przez backend statusu `healthy`.
+
+Endpoint `/health` potwierdza odpowiadanie backendu przez HTTP. Nie wykonuje zapytania do bazy.
+
+## Scenariusz sprawdzenia
+
+1. Uruchomić projekt i sprawdzić statusy usług przez `docker compose ps`.
+2. Przejść z listy do szczegółów wydarzenia.
+3. Utworzyć i anulować zapis.
+4. Sprawdzić odpowiedzi API `400` i `404`.
+5. Utworzyć kolejny zapis, zanotować jego identyfikator i zatrzymać projekt przez `docker compose down`.
+6. Ponownie uruchomić projekt i sprawdzić, czy zachowany zapis można anulować.
