@@ -50,7 +50,7 @@ Aplikacja udostępnia pięć własnych endpointów:
 | GET | `/api/events/{event_id}` | Pobranie pojedynczego wydarzenia | `200` |
 | POST | `/api/events/{event_id}/registrations` | Utworzenie zapisu na wydarzenie | `201` |
 | DELETE | `/api/registrations/{registration_id}` | Anulowanie zapisu | `200` |
-| GET | `/health` | Sprawdzenie, czy backend odpowiada | `200` |
+| GET | `/health` | Sprawdzenie połączenia z bazą i odczytu tabel | `200` |
 
 `GET /api/events` zwraca tablicę obiektów. Jeśli nie ma wydarzeń, zwraca pustą tablicę `[]`.
 
@@ -140,19 +140,16 @@ Jeżeli zapis nie istnieje, API zwraca kod `404`:
   "detail": "Nie znaleziono zapisu"
 }
 ```
-### Sprawdzenie działania backendu
+### Sprawdzenie gotowości backendu
 
 `GET /health`
 
-Endpoint potwierdza, że backend działa i obsługuje żądania HTTP. Zwraca kod `200` oraz:
+Endpoint sprawdza połączenie z PostgreSQL oraz możliwość odczytu wymaganych kolumn tabel `events` i `registrations`.
 
-```json
-{
-  "status": "ok"
-}
-```
+- `200` i `{"status":"ok"}` — oba odczyty zakończyły się poprawnie.
+- `503` i `{"status":"error"}` — wystąpił problem z połączeniem, odczytem lub przekroczeniem czasu zapytania.
 
-Ten wariant endpointu nie sprawdza połączenia z bazą danych.
+Pusta tabela nie oznacza awarii. Sprawdzenie nie wykonuje zapisu ani usuwania danych.
 
 ## Dane bazy
 
@@ -184,7 +181,7 @@ Przy uruchamianiu projektu:
 3. Healthcheck backendu wywołuje `/health`.
 4. Frontend rozpoczyna uruchamianie po uzyskaniu przez backend statusu `healthy`.
 
-Endpoint `/health` potwierdza odpowiadanie backendu przez HTTP. Nie wykonuje zapytania do bazy.
+Healthcheck backendu wywołuje `/health`, który sprawdza połączenie z bazą i odczyt tabel aplikacji. Odpowiedź `503` oznacza nieudaną próbę kontroli. Po pięciu kolejnych nieudanych próbach backend uzyskuje status `unhealthy`.
 
 ## Scenariusz sprawdzenia
 

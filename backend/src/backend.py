@@ -42,6 +42,7 @@ def get_connection():
         dbname=os.environ["POSTGRES_DB"],
         user=os.environ["POSTGRES_USER"],
         password=os.environ["POSTGRES_PASSWORD"],
+        connect_timeout=2,
         row_factory=dict_row
     )
 
@@ -121,4 +122,27 @@ def delete_registration(registration_id: int):
 
 @app.get("/health")
 def health():
+    try:
+        with get_connection() as conn:
+            conn.execute("SET LOCAL statement_timeout = '1s'")
+
+            conn.execute("""
+                SELECT id, title, description, starts_at,
+                       location, address, city, capacity
+                FROM events
+                LIMIT 1
+            """).fetchone()
+
+            conn.execute("""
+                SELECT id, event_id, name, email
+                FROM registrations
+                LIMIT 1
+            """).fetchone()
+
+    except psycopg.Error:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "error"},
+        )
+
     return {"status": "ok"}
