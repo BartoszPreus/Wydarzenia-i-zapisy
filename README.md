@@ -4,19 +4,25 @@ Projekt na przedmiot Metody Wirtualizacji. Aplikacja składa się z backendu Fas
 
 ## Konfiguracja
 
-Przed pierwszym uruchomieniem skopiuj przykładową konfigurację:
+Projekt ma domyślną konfigurację w `compose.yaml` i można go uruchomić bez tworzenia pliku `.env`.
+
+| Zmienna | Domyślna wartość |
+|---|---|
+| `POSTGRES_DB` | `wydarzenia` |
+| `POSTGRES_USER` | `wydarzenia` |
+| `POSTGRES_PASSWORD` | `12345` |
+
+Aby użyć własnej konfiguracji, przed pierwszym uruchomieniem opcjonalnie skopiuj plik przykładowy:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Zmienne w pliku `.env`:
+Następnie ustaw w `.env` nazwę bazy, użytkownika i hasło. Wartości z tego pliku nadpisują domyślne ustawienia Compose.
 
-- `POSTGRES_DB` — nazwa bazy danych.
-- `POSTGRES_USER` — użytkownik bazy danych.
-- `POSTGRES_PASSWORD` — hasło użytkownika bazy danych.
+Plik `.env.example` zawiera przykładową konfigurację. Lokalny `.env` jest pomijany przez Git.
 
-Plik `.env.example` zawiera przykładowe wartości. Lokalny `.env` jest pomijany przez Git.
+Zmiana tych ustawień nie zmienia nazwy istniejącej bazy ani hasła zapisanego już w wolumenie PostgreSQL.
 
 ## Uruchomienie
 
@@ -33,12 +39,34 @@ Adresy:
 
 ## API
 
-API zwraca dane w formacie JSON.
+Backend jest dostępny pod adresem `http://localhost:8000`.
+Dane żądań i odpowiedzi API mają format JSON.
 
-- `GET /api/events` — zwraca tablicę wydarzeń, kod `200`.
-- `GET /api/events/{event_id}` — zwraca pojedynczy obiekt wydarzenia, kod `200`.
+Aplikacja udostępnia pięć własnych endpointów:
+
+| Metoda | Ścieżka | Działanie | Kod sukcesu |
+|---|---|---|---|
+| GET | `/api/events` | Pobranie listy wydarzeń | `200` |
+| GET | `/api/events/{event_id}` | Pobranie pojedynczego wydarzenia | `200` |
+| POST | `/api/events/{event_id}/registrations` | Utworzenie zapisu na wydarzenie | `201` |
+| DELETE | `/api/registrations/{registration_id}` | Anulowanie zapisu | `200` |
+| GET | `/health` | Sprawdzenie, czy backend odpowiada | `200` |
+
+`GET /api/events` zwraca tablicę obiektów. Jeśli nie ma wydarzeń, zwraca pustą tablicę `[]`.
+
+`GET /api/events/{event_id}` zwraca jeden obiekt.
 
 Obiekt wydarzenia zawiera pola: `id`, `title`, `description`, `starts_at`, `location`, `address`, `city`, `capacity`.
+
+Parametry `event_id` i `registration_id` muszą być liczbami całkowitymi. Niepoprawna wartość, np. `abc`, powoduje odpowiedź `400`:
+
+```json
+{
+  "detail": "Nieprawidłowe dane wejściowe"
+}
+```
+
+Ten sam kod i komunikat są zwracane przy błędnych danych wejściowych podczas tworzenia zapisu.
 
 Jeżeli wydarzenie o podanym identyfikatorze nie istnieje, API zwraca kod `404` oraz:
 
