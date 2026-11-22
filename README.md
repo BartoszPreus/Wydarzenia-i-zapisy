@@ -42,7 +42,7 @@ Adresy:
 Backend jest dostępny pod adresem `http://localhost:8000`.
 Dane żądań i odpowiedzi API mają format JSON.
 
-Aplikacja udostępnia pięć własnych endpointów:
+Aplikacja udostępnia sześć własnych endpointów:
 
 | Metoda | Ścieżka | Działanie | Kod sukcesu |
 |---|---|---|---|
@@ -51,6 +51,7 @@ Aplikacja udostępnia pięć własnych endpointów:
 | POST | `/api/events/{event_id}/registrations` | Utworzenie zapisu na wydarzenie | `201` |
 | DELETE | `/api/registrations/{registration_id}` | Anulowanie zapisu | `200` |
 | GET | `/health` | Sprawdzenie połączenia z bazą i odczytu tabel | `200` |
+| POST | `/api/auth/register` | Utworzenie konta użytkownika | `201` |
 
 `GET /api/events` zwraca tablicę obiektów. Jeśli nie ma wydarzeń, zwraca pustą tablicę `[]`.
 
@@ -75,6 +76,32 @@ Jeżeli wydarzenie o podanym identyfikatorze nie istnieje, API zwraca kod `404` 
   "detail": "Nie znaleziono wydarzenia"
 }
 ```
+### Zakładanie konta
+
+`POST /api/auth/register`
+
+Żądanie przyjmuje JSON:
+
+```json
+{
+  "name": "Bartek Demo",
+  "email": "bartek.demo@example.com",
+  "password": "StudenckieHaslo123!"
+}
+```
+
+Imię musi mieć od 1 do 100 znaków, email podstawowy format adresu i maksymalnie 255 znaków, a hasło od 15 do 128 znaków.
+
+Początkowe i końcowe białe znaki imienia oraz emaila są usuwane. Email jest zapisywany małymi literami. Hasło pozostaje bez zmian i jest przechowywane jako hash Argon2.
+
+Poprawne utworzenie konta zwraca `201` i obiekt zawierający `id`, `name`, `email`.
+
+Błędy:
+- `400` — niepoprawne dane wejściowe.
+- `409` — konto z takim adresem email już istnieje.
+
+Odpowiedź nie zawiera hasła ani jego hasha. Utworzenie konta nie oznacza zalogowania.
+
 ### Zapisywanie uczestnika
 
 `POST /api/events/{event_id}/registrations`
@@ -162,7 +189,7 @@ Przy inicjalizacji pustej bazy wykonywane są kolejno:
 
 Dla istniejącego wolumenu nowy skrypt należy wykonać jednorazowo przez `psql`. Nie usuwa on dotychczasowych danych.
 
-Dotychczasowe zgłoszenia pozostają bez przypisanego konta. Na tym etapie przygotowana jest struktura bazy; obsługa zakładania kont i logowania zostanie dodana w backendzie.
+Dotychczasowe zgłoszenia pozostają bez przypisanego konta. Konta można tworzyć przez `POST /api/auth/register`. Obsługa logowania i ochrona zgłoszeń zostaną dodane w kolejnych krokach.
 Zatrzymanie projektu z zachowaniem danych:
 
 ```powershell
