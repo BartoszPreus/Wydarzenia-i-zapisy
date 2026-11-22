@@ -153,8 +153,16 @@ Pusta tabela nie oznacza awarii. Sprawdzenie nie wykonuje zapisu ani usuwania da
 
 ## Dane bazy
 
-Dane PostgreSQL są przechowywane w nazwanym wolumenie `db_data`. Plik `database/init.sql` tworzy schemat i dane początkowe przy inicjalizacji pustej bazy.
+Dane PostgreSQL są przechowywane w nazwanym wolumenie `db_data`.
 
+Przy inicjalizacji pustej bazy wykonywane są kolejno:
+
+1. `database/init.sql` — tworzy wydarzenia, zgłoszenia i dane startowe.
+2. `database/02-users.sql` — tworzy tabelę kont `users` oraz dodaje powiązanie zgłoszenia z kontem przez `registrations.user_id`.
+
+Dla istniejącego wolumenu nowy skrypt należy wykonać jednorazowo przez `psql`. Nie usuwa on dotychczasowych danych.
+
+Dotychczasowe zgłoszenia pozostają bez przypisanego konta. Na tym etapie przygotowana jest struktura bazy; obsługa zakładania kont i logowania zostanie dodana w backendzie.
 Zatrzymanie projektu z zachowaniem danych:
 
 ```powershell

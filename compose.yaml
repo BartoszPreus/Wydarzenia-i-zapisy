@@ -8,6 +8,7 @@ services:
     volumes:
       - db_data:/var/lib/postgresql/data
       - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./database/02-users.sql:/docker-entrypoint-initdb.d/02-users.sql:ro
     networks:
       - app_net
     healthcheck:
