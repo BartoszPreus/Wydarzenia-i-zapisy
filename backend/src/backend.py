@@ -213,6 +213,33 @@ def get_my_registrations(user: dict = Depends(get_current_user)):
             (user["id"],),
         ).fetchall()
 
+@app.get("/api/registrations/{registration_id}/history")
+def get_registration_history(
+    registration_id: int,
+    user: dict = Depends(get_current_user),
+):
+    with get_connection() as conn:
+        registration = conn.execute(
+            "SELECT id FROM registrations WHERE id = %s AND user_id = %s",
+            (registration_id, user["id"]),
+        ).fetchone()
+        if registration is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Nie znaleziono zapisu",
+            )
+        return conn.execute(
+            """
+            SELECT h.id, h.registration_id, h.action, h.changed_at,
+                   h.actor_user_id, u.name AS actor_name,
+                   u.email AS actor_email, h.old_data, h.new_data
+            FROM history AS h
+            LEFT JOIN users AS u ON u.id = h.actor_user_id
+            WHERE h.registration_id = %s
+            ORDER BY h.changed_at, h.id
+            """,
+            (registration_id,),
+        ).fetchall()
 
 @app.get("/api/events")
 def get_events():
