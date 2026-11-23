@@ -8,6 +8,7 @@
   <body>
     <p><a href="index.html">Lista wydarzeń</a></p>
     <p><a href="login.html">Logowanie / konto</a></p>
+    <p><a href="history.html">Historia zgłoszenia</a></p>
 
     <h1>Moje zgłoszenia</h1>
     <p id="komunikat" role="status"></p>
@@ -79,6 +80,9 @@
             link.href = `events.html?id=${zapis.event_id}`;
             link.textContent = "Szczegóły wydarzenia ";
 
+            const historia = document.createElement("a");
+            historia.href = `history.html?id=${zapis.id}`;
+            historia.textContent = "Historia ";
             const przycisk = document.createElement("button");
             przycisk.type = "button";
             przycisk.textContent = "Anuluj zapis";
@@ -87,7 +91,9 @@
             });
 
             li.appendChild(link);
+            li.appendChild(historia);
             li.appendChild(przycisk);
+            
             lista.appendChild(li);
           }
         } catch {

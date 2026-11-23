@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Historia zgłoszenia</title>
+  </head>
+  <body>
+    <p><a href="index.html">Lista wydarzeń</a></p>
+    <p><a href="registrations.html">Moje zgłoszenia</a></p>
+    <p><a href="login.html">Logowanie / konto</a></p>
+
+    <h1>Historia zgłoszenia</h1>
+
+    <form id="formularz">
+      <label for="numer">Numer zgłoszenia:</label>
+      <input id="numer" type="number" min="1" required />
+      <button type="submit">Pokaż historię</button>
+    </form>
+
+    <p id="komunikat" role="status"></p>
+
+    <table id="tabela" border="1" hidden>
+      <thead>
+        <tr>
+          <th>Kiedy</th>
+          <th>Operacja</th>
+          <th>Kto</th>
+          <th>Dane przed</th>
+          <th>Dane po</th>
+        </tr>
+      </thead>
+      <tbody id="wiersze"></tbody>
+    </table>
+
+    <script>
+      const formularz = document.getElementById("formularz");
+      const numer = document.getElementById("numer");
+      const komunikat = document.getElementById("komunikat");
+      const tabela = document.getElementById("tabela");
+      const wiersze = document.getElementById("wiersze");
+
+      const nazwyOperacji = {
+        created: "dodanie",
+        updated: "zmiana",
+        deleted: "usunięcie (archiwum)",
+      };
+
+      function pokazDane(dane) {
+        return dane ? JSON.stringify(dane) : "-";
+      }
+
+      async function pobierzHistorie(id) {
+        tabela.hidden = true;
+        wiersze.textContent = "";
+        const token = sessionStorage.getItem("access_token");
+
+        if (!token) {
+          komunikat.textContent = "Zaloguj się, aby zobaczyć historię zgłoszenia.";
+          return;
+        }
+
+        komunikat.textContent = "Ładowanie historii...";
+
+        try {
+          const response = await fetch(
+            `http://localhost:8000/api/registrations/${encodeURIComponent(id)}/history`,
+            {
+              headers: { Authorization: `Bearer ${token}` },
+              cache: "no-store",
+            }
+          );
+
+          if (response.status === 401) {
+            sessionStorage.removeItem("access_token");
+            komunikat.textContent = "Zaloguj się ponownie.";
+            return;
+          }
+
+          const wpisy = await response.json();
+
+          if (!response.ok) {
+            throw new Error(wpisy.detail || "Nie udało się pobrać historii.");
+          }
+
+          for (const wpis of wpisy) {
+            const tr = document.createElement("tr");
+            const komorki = [
+              new Date(wpis.changed_at).toLocaleString("pl-PL"),
+              nazwyOperacji[wpis.action] || wpis.action,
+              wpis.actor_name
+                ? `${wpis.actor_name} (${wpis.actor_email})`
+                : "nieznany",
+              pokazDane(wpis.old_data),
+              pokazDane(wpis.new_data),
+            ];
+
+            for (const tekst of komorki) {
+              const td = document.createElement("td");
+              td.textContent = tekst;
+              tr.appendChild(td);
+            }
+
+            wiersze.appendChild(tr);
+          }
+
+          komunikat.textContent =
+            wpisy.length === 0 ? "Brak wpisów w historii." : "";
+          tabela.hidden = wpisy.length === 0;
+        } catch (error) {
+          komunikat.textContent = error.message;
+        }
+      }
+
+      formularz.addEventListener("submit", (event) => {
+        event.preventDefault();
+        window.history.replaceState(null, "", `history.html?id=${numer.value}`);
+        pobierzHistorie(numer.value);
+      });
+
+      const idZAdresu = new URLSearchParams(window.location.search).get("id");
+
+      if (idZAdresu) {
+        numer.value = idZAdresu;
+        pobierzHistorie(idZAdresu);
+      }
+    </script>
+  </body>
+</html>
