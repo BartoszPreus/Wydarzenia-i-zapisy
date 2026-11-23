@@ -291,10 +291,17 @@ def create_registration(
             """
             INSERT INTO registrations (event_id, user_id, name, email)
             VALUES (%s, %s, %s, %s)
+            ON CONFLICT (event_id, user_id) WHERE deleted_at IS NULL
+            DO NOTHING
             RETURNING id, event_id, user_id, name, email
             """,
             (event_id, user["id"], data.name, data.email),
         ).fetchone()
+        if registration is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Jesteś już zapisany na to wydarzenie",
+            )
         add_history(
             conn,
             "created",

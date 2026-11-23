@@ -10,6 +10,7 @@ services:
       - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - ./database/02-users.sql:/docker-entrypoint-initdb.d/02-users.sql:ro
       - ./database/03-history.sql:/docker-entrypoint-initdb.d/03-history.sql:ro
+      - ./database/04-unique-registrations.sql:/docker-entrypoint-initdb.d/04-unique-registrations.sql:ro
     networks:
       - app_net
     healthcheck:
