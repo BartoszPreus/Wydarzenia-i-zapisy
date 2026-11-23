@@ -146,44 +146,53 @@
         }
       });
       anuluj.addEventListener("click", async () => {
-      anuluj.disabled = true;
-      komunikat.textContent = "Anulowanie...";
+        const token = sessionStorage.getItem("access_token");
 
-      try {
-        const response = await fetch(
-          `http://localhost:8000/api/registrations/${registrationId}`,
-          {
-            method: "DELETE",
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
+        if (!token) {
+          komunikat.textContent = "Najpierw zaloguj się przez Logowanie / konto.";
+          return;
+        }
+
+        anuluj.disabled = true;
+        komunikat.textContent = "Anulowanie...";
+
+        try {
+          const response = await fetch(
+            `http://localhost:8000/api/registrations/${registrationId}`,
+            {
+              method: "DELETE",
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            }
+          );
+
+          sprawdzLogowanie(response, token);
+          const result = await response.json();
+
+          if (response.status === 404) {
+            registrationId = null;
+            anuluj.hidden = true;
+            zapisz.disabled = false;
+            formularz.reset();
           }
-        );
 
-        sprawdzLogowanie(response, token);
-        const result = await response.json();
-        if (response.status === 404) {
+          if (!response.ok) {
+            throw new Error(result.detail || "Nie udało się anulować zapisu.");
+          }
+
           registrationId = null;
           anuluj.hidden = true;
           zapisz.disabled = false;
           formularz.reset();
-        }
-        if (!response.ok) {
-          throw new Error(result.detail || "Nie udało się anulować zapisu.");
-        }
 
-        registrationId = null;
-        anuluj.hidden = true;
-        zapisz.disabled = false;
-        formularz.reset();
-
-        komunikat.textContent = result.message;
-      } catch (error) {
-        komunikat.textContent = error.message;
-      } finally {
-        anuluj.disabled = false;
-      }
-    });
+          komunikat.textContent = result.message;
+        } catch (error) {
+          komunikat.textContent = error.message;
+        } finally {
+          anuluj.disabled = false;
+        }
+      });
     </script>
   </body>
 </html>
