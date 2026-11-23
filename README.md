@@ -263,11 +263,12 @@ docker compose down
 
 ## Frontend
 
-Aplikacja udostępnia trzy widoki:
+Aplikacja udostępnia cztery widoki:
 
 - `index.html` — lista wydarzeń.
 - `events.html?id=1` — szczegóły wydarzenia, formularz zapisu i anulowanie zapisu.
 - `login.html` — logowanie, sprawdzenie zalogowanego konta i wylogowanie.
+- `registrations.html` — lista własnych zgłoszeń z możliwością anulowania.
 
 Frontend komunikuje się wyłącznie z API backendu.
 
@@ -277,7 +278,9 @@ Wylogowanie usuwa token z tej karty. Nie unieważnia jego wcześniej skopiowanyc
 
 Konta można obecnie zakładać przez API. Formularz zakładania konta zostanie dodany później.
 
-Przycisk anulowania dotyczy zapisu utworzonego na aktualnie otwartej stronie. Po odświeżeniu numer zapisu nie jest pamiętany przez frontend, ale sam zapis pozostaje w bazie.
+W szczegółach wydarzenia można anulować zapis utworzony na aktualnie otwartej stronie. Wszystkie istniejące własne zgłoszenia są dostępne w widoku „Moje zgłoszenia”, który pobiera dane z API również po odświeżeniu strony.
+
+Po poprawnym anulowaniu zgłoszenie znika z listy. Gdy API zwróci `404`, nieaktualny wpis również jest usuwany z widoku. Przy błędzie połączenia lub serwera wpis pozostaje na liście.
 
 ## Healthchecki i kolejność uruchamiania
 
