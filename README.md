@@ -209,7 +209,15 @@ Poprawny zapis zwraca `201` i utworzony rekord:
 }
 ```
 
-Utworzenie zapisu dodaje wpis `created` w historii. Błędy: `400` przy błędnych danych, `404` przy nieistniejącym wydarzeniu.
+Użytkownik może mieć tylko jeden aktywny zapis na dane wydarzenie (niezależnie od podanego imienia i emaila). Na różne wydarzenia może zapisywać się bez ograniczeń, a po anulowaniu zapisu może zapisać się ponownie.
+
+Utworzenie zapisu dodaje wpis `created` w historii. Błędy: `400` przy błędnych danych, `404` przy nieistniejącym wydarzeniu, `409` gdy użytkownik ma już aktywny zapis na to wydarzenie:
+
+```json
+{
+  "detail": "Jesteś już zapisany na to wydarzenie"
+}
+```
 
 ### Anulowanie zapisu (miękkie usuwanie)
 
@@ -286,24 +294,30 @@ Dane PostgreSQL są przechowywane w nazwanym wolumenie `db_data`. Przy inicjaliz
 1. `database/init.sql`: tabele `events` i `registrations` oraz dane startowe.
 2. `database/02-users.sql`: tabela kont `users` i powiązanie zgłoszenia z kontem (`registrations.user_id`).
 3. `database/03-history.sql`: kolumna `registrations.deleted_at` (archiwum) i tabela `history`.
+4. `database/04-unique-registrations.sql`: częściowy unikalny indeks na `(event_id, user_id)` dla aktywnych zgłoszeń (`deleted_at IS NULL`), który pozwala na jeden aktywny zapis użytkownika na wydarzenie.
+
 
 Tabela `history` jest powiązana kluczami obcymi z zasobem, którego dotyczy wpis (`registration_id` lub `target_user_id`), oraz z kontem, które wykonało zmianę (`actor_user_id`). Zapisuje operację (`action`), czas (`changed_at`) oraz dane przed i po zmianie (`old_data`, `new_data` w formacie JSONB).
 
-Skrypty z `database/` wykonują się tylko przy pierwszym uruchomieniu na pustym wolumenie. Dla wolumenu utworzonego przed dodaniem `03-history.sql` można go wykonać jednorazowo bez utraty danych:
+Skrypty z `database/` wykonują się tylko przy pierwszym uruchomieniu na pustym wolumenie. Dla wolumenu utworzonego wcześniej brakujące skrypty można wykonać jednorazowo bez utraty danych:
 
 ```powershell
 docker compose exec db psql -U wydarzenia -d wydarzenia -f /docker-entrypoint-initdb.d/03-history.sql
+docker compose exec db psql -U wydarzenia -d wydarzenia -f /docker-entrypoint-initdb.d/04-unique-registrations.sql
 ```
+
+Skrypt `04` nie powiedzie się, jeśli w bazie istnieją już podwójne aktywne zapisy tego samego użytkownika na to samo wydarzenie. Wtedy najprościej utworzyć bazę od nowa przez `docker compose down -v`.
 
 Zgłoszenia ze skryptu startowego nie mają przypisanego konta (`user_id = NULL`) i nie można ich anulować przez konto użytkownika.
 
 ## Frontend
 
-Aplikacja udostępnia pięć widoków:
+Aplikacja udostępnia sześć widoków:
 
 - `index.html`: lista wydarzeń.
 - `events.html?id=1`: szczegóły wydarzenia, formularz zapisu i anulowanie zapisu.
-- `login.html`: zakładanie konta, logowanie, sprawdzenie zalogowanego konta i wylogowanie.
+- `register.html`: zakładanie konta (z powtórzeniem hasła). Po założeniu konta użytkownik jest przenoszony na stronę logowania i musi się zalogować.
+- `login.html`: logowanie, sprawdzenie zalogowanego konta i wylogowanie.
 - `registrations.html`: lista własnych zgłoszeń z możliwością anulowania i linkiem do historii.
 - `history.html?id=1`: historia zmian zgłoszenia (kto, kiedy i jaką operację wykonał). Numer zgłoszenia można wpisać ręcznie, co pozwala zobaczyć historię także zgłoszeń anulowanych.
 
@@ -320,7 +334,7 @@ Frontend komunikuje się wyłącznie z API backendu. Token JWT jest przechowywan
 
 1. `docker compose up -d --build`, a następnie `docker compose ps`: `db` i `backend` mają status `healthy`.
 2. `docker compose exec backend python -m pytest -v`: wszystkie testy przechodzą.
-3. Na http://localhost:8080/login.html założyć konto i zalogować się.
+3. Na http://localhost:8080/register.html założyć konto, a po przeniesieniu na stronę logowania zalogować się.
 4. Przejść z listy do szczegółów wydarzenia i zapisać się.
 5. W „Moje zgłoszenia” otworzyć historię zgłoszenia (wpis „dodanie”), wrócić i anulować zgłoszenie.
 6. W „Historia zgłoszenia” wpisać numer anulowanego zgłoszenia: widoczne są wpisy „dodanie” i „usunięcie (archiwum)” z autorem i czasem.
