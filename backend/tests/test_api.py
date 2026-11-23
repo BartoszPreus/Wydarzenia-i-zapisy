@@ -219,6 +219,24 @@ def test_zapis_wydarzenie_nie_istnieje_404():
     assert response.status_code == 404
 
 
+def test_drugi_zapis_na_to_samo_wydarzenie_409():
+    _, headers = nowy_uzytkownik()
+    utworz_zapis(headers)
+    response = client.post(
+        "/api/events/1/registrations",
+        json={"name": "Inne Imie", "email": "inny@example.com"},
+        headers=headers,
+    )
+    assert response.status_code == 409
+
+
+def test_zapis_na_inne_wydarzenie_i_ponownie_po_anulowaniu():
+    _, headers = nowy_uzytkownik()
+    pierwszy = utworz_zapis(headers, event_id=1)
+    utworz_zapis(headers, event_id=2)
+    client.delete(f"/api/registrations/{pierwszy['id']}", headers=headers)
+    utworz_zapis(headers, event_id=1)
+
 
 def test_moje_zgloszenia_200():
     _, headers = nowy_uzytkownik()
