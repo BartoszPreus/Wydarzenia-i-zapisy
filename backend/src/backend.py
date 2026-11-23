@@ -173,6 +173,21 @@ def login_user(data: UserLogin):
 def get_me(user: dict = Depends(get_current_user)):
     return user
 
+@app.get("/api/registrations")
+def get_my_registrations(user: dict = Depends(get_current_user)):
+    with get_connection() as conn:
+        return conn.execute(
+            """
+            SELECT r.id, r.event_id, r.user_id, r.name, r.email,
+                   e.title AS event_title
+            FROM registrations AS r
+            JOIN events AS e ON e.id = r.event_id
+            WHERE r.user_id = %s
+            ORDER BY r.id DESC
+            """,
+            (user["id"],),
+        ).fetchall()
+
 
 @app.get("/api/events")
 def get_events():

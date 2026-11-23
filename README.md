@@ -43,7 +43,7 @@ Adresy:
 Backend jest dostępny pod adresem `http://localhost:8000`.
 Dane żądań i odpowiedzi API mają format JSON.
 
-Aplikacja udostępnia osiem własnych endpointów:
+Aplikacja udostępnia dziewięć własnych endpointów:
 
 | Metoda | Ścieżka | Działanie | Kod sukcesu |
 |---|---|---|---|
@@ -55,6 +55,7 @@ Aplikacja udostępnia osiem własnych endpointów:
 | POST | `/api/auth/register` | Utworzenie konta użytkownika | `201` |
 | POST | `/api/auth/login` | Logowanie i uzyskanie tokena | `200` |
 | GET | `/api/auth/me` | Pobranie danych zalogowanego użytkownika | `200` |
+| GET | `/api/registrations` | Pobranie własnych zgłoszeń | `200` |
 
 `GET /api/events` zwraca tablicę obiektów. Jeśli nie ma wydarzeń, zwraca pustą tablicę `[]`.
 
@@ -143,7 +144,7 @@ Klucz podpisujący można ustawić przez zmienną `JWT_SECRET`. Domyślnie jest 
 
 ### Dostęp do zgłoszeń
 
-Tworzenie i anulowanie zgłoszeń wymaga poprawnego tokena JWT:
+Pobieranie własnych zgłoszeń, tworzenie i anulowanie zgłoszeń wymaga poprawnego tokena JWT:
 
 ```http
 Authorization: Bearer TOKEN
@@ -152,6 +153,18 @@ Authorization: Bearer TOKEN
 Backend przypisuje nowe zgłoszenie do konta rozpoznanego z tokena. Właściciel nie jest ustalany na podstawie imienia, emaila ani identyfikatora przesłanego w treści żądania.
 
 Brak tokena, token niepoprawny lub wygasły powoduje odpowiedź `401`.
+
+### Własne zgłoszenia
+
+`GET /api/registrations`
+
+Endpoint wymaga nagłówka `Authorization: Bearer TOKEN`.
+
+Zwraca `200` i tablicę istniejących zgłoszeń zalogowanego użytkownika. Każdy obiekt zawiera pola: `id`, `event_id`, `user_id`, `name`, `email`, `event_title`.
+
+Jeśli użytkownik nie ma zgłoszeń, odpowiedzią jest `200` i pusta tablica `[]`.
+
+Brak poprawnego tokena powoduje odpowiedź `401`. Zgłoszenia innych kont i stare zgłoszenia bez właściciela nie są zwracane.
 
 ### Zapisywanie uczestnika
 
