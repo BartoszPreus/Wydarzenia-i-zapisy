@@ -251,6 +251,9 @@ Przy inicjalizacji pustej bazy wykonywane są kolejno:
 
 1. `database/init.sql` — tworzy wydarzenia, zgłoszenia i dane startowe.
 2. `database/02-users.sql` — tworzy tabelę kont `users` oraz dodaje powiązanie zgłoszenia z kontem przez `registrations.user_id`.
+3. `database/03-history.sql` — dodaje kolumnę `deleted_at` do zgłoszeń i tworzy tabelę `history`, powiązaną z wydarzeniami, zgłoszeniami i kontami.
+
+Na tym etapie przygotowana jest struktura historii. Zapisywanie operacji i archiwizacja zgłoszeń zostaną podłączone w backendzie w kolejnym kroku.
 
 Dla istniejącego wolumenu nowy skrypt należy wykonać jednorazowo przez `psql`. Nie usuwa on dotychczasowych danych.
 
