@@ -8,6 +8,7 @@
   <body>
     <a href="index.html">Wróć do listy wydarzeń</a>
     <p><a href="registrations.html">Moje zgłoszenia</a></p>
+    <p><a href="register.html">Nie masz konta? Załóż je</a></p>
 
     <h1>Logowanie</h1>
     <p id="konto">Nie jesteś zalogowany.</p>
@@ -29,23 +30,7 @@
 
     <button id="wyloguj" type="button" hidden>Wyloguj się</button>
 
-    <h2>Załóż konto</h2>
-    <form id="rejestracja">
-      <p>
-        <label for="nowe-imie">Imię:</label>
-        <input id="nowe-imie" type="text" maxlength="100" required />
-      </p>
-      <p>
-        <label for="nowy-email">Email:</label>
-        <input id="nowy-email" type="email" maxlength="255" required />
-      </p>
-      <p>
-        <label for="nowe-haslo">Hasło (min. 15 znaków):</label>
-        <input id="nowe-haslo" type="password" minlength="15" maxlength="128"
-               autocomplete="new-password" required />
-      </p>
-      <button id="zaloz" type="submit">Załóż konto</button>
-    </form>
+
     <script>
       const formularz = document.getElementById("formularz");
       const konto = document.getElementById("konto");
@@ -132,39 +117,14 @@
         komunikat.textContent = "Wylogowano.";
         pokazKonto();
       });
-      const rejestracja = document.getElementById("rejestracja");
-      const zaloz = document.getElementById("zaloz");
+      const noweKonto = sessionStorage.getItem("nowe_konto");
 
-      rejestracja.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        zaloz.disabled = true;
-        komunikat.textContent = "Zakładanie konta...";
-
-        try {
-          const response = await fetch("http://localhost:8000/api/auth/register", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              name: document.getElementById("nowe-imie").value,
-              email: document.getElementById("nowy-email").value,
-              password: document.getElementById("nowe-haslo").value,
-            }),
-          });
-          const result = await response.json();
-
-          if (!response.ok) {
-            throw new Error(result.detail || "Nie udało się założyć konta.");
-          }
-
-          rejestracja.reset();
-          komunikat.textContent =
-            `Konto ${result.email} zostało założone. Możesz się zalogować.`;
-        } catch (error) {
-          komunikat.textContent = error.message;
-        } finally {
-          zaloz.disabled = false;
-        }
-      });
+      if (noweKonto) {
+        sessionStorage.removeItem("nowe_konto");
+        document.getElementById("email").value = noweKonto;
+        komunikat.textContent =
+          "Konto zostało założone. Zaloguj się, aby korzystać z serwisu.";
+      }
       pokazKonto();
     </script>
   </body>
