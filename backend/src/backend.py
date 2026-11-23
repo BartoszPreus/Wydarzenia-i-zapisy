@@ -182,7 +182,7 @@ def get_my_registrations(user: dict = Depends(get_current_user)):
                    e.title AS event_title
             FROM registrations AS r
             JOIN events AS e ON e.id = r.event_id
-            WHERE r.user_id = %s
+            WHERE r.user_id = %s AND r.deleted_at IS NULL
             ORDER BY r.id DESC
             """,
             (user["id"],),
@@ -254,9 +254,10 @@ def delete_registration(
     with get_connection() as conn:
         registration = conn.execute(
             """
-            DELETE FROM registrations
-            WHERE id = %s AND user_id = %s
-            RETURNING id
+            UPDATE registrations
+            SET deleted_at = CURRENT_TIMESTAMP
+            WHERE id = %s AND user_id = %s AND deleted_at IS NULL
+            RETURNING id, event_id, user_id, name, email
             """,
             (registration_id, user["id"]),
         ).fetchone()
@@ -280,7 +281,7 @@ def health():
             """).fetchone()
 
             conn.execute("""
-                SELECT id, event_id, user_id, name, email
+                SELECT id, event_id, user_id, name, email, deleted_at
                 FROM registrations
                 LIMIT 1
             """).fetchone()
