@@ -141,7 +141,17 @@ Brak tokena, token niepoprawny, wygasły lub wskazujący nieistniejące konto da
 
 Klucz podpisujący można ustawić przez zmienną `JWT_SECRET`. Domyślnie jest losowany przy starcie backendu, więc restart backendu wymaga ponownego logowania.
 
+### Dostęp do zgłoszeń
 
+Tworzenie i anulowanie zgłoszeń wymaga poprawnego tokena JWT:
+
+```http
+Authorization: Bearer TOKEN
+```
+
+Backend przypisuje nowe zgłoszenie do konta rozpoznanego z tokena. Właściciel nie jest ustalany na podstawie imienia, emaila ani identyfikatora przesłanego w treści żądania.
+
+Brak tokena, token niepoprawny lub wygasły powoduje odpowiedź `401`.
 
 ### Zapisywanie uczestnika
 
@@ -164,6 +174,7 @@ Poprawny zapis zwraca kod `201` i utworzony rekord, przykładowo:
 {
   "id": 2,
   "event_id": 1,
+  "user_id": 1,
   "name": "Anna Nowak",
   "email": "anna@example.com"
 }
@@ -201,7 +212,7 @@ Poprawne anulowanie zwraca kod `200`:
 }
 ```
 
-Jeżeli zapis nie istnieje, API zwraca kod `404`:
+Anulować można wyłącznie własne zgłoszenie. Jeśli zapis nie istnieje lub nie należy do zalogowanego użytkownika, API zwraca `404` oraz:
 
 ```json
 {
@@ -230,7 +241,7 @@ Przy inicjalizacji pustej bazy wykonywane są kolejno:
 
 Dla istniejącego wolumenu nowy skrypt należy wykonać jednorazowo przez `psql`. Nie usuwa on dotychczasowych danych.
 
-Dotychczasowe zgłoszenia pozostają bez przypisanego konta. Konta można tworzyć przez `POST /api/auth/register`. Logowanie jest dostępne przez `POST /api/auth/login`, a dane zalogowanego konta przez `GET /api/auth/me`. Powiązanie operacji na zgłoszeniach z zalogowanym użytkownikiem zostanie dodane w kolejnym kroku.
+Dotychczasowe zgłoszenia pozostają bez przypisanego konta. Konta można tworzyć przez `POST /api/auth/register`. Logowanie jest dostępne przez `POST /api/auth/login`, a dane zalogowanego konta przez `GET /api/auth/me`. Nowe zgłoszenia są przypisywane do zalogowanego konta. Użytkownik może anulować wyłącznie własne zgłoszenia. Stare zgłoszenia z `user_id = NULL` pozostają nieprzypisane i nie można anulować ich przez konto studenta.
 Zatrzymanie projektu z zachowaniem danych:
 
 ```powershell

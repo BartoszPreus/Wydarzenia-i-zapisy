@@ -205,47 +205,51 @@ def get_event(event_id: int):
 
 
 @app.post("/api/events/{event_id}/registrations", status_code=201)
-def create_registration(event_id: int, data: RegistrationCreate):
+def create_registration(
+    event_id: int,
+    data: RegistrationCreate,
+    user: dict = Depends(get_current_user),
+):
     with get_connection() as conn:
         event = conn.execute(
             "SELECT id FROM events WHERE id = %s",
             (event_id,),
         ).fetchone()
-
         if event is None:
             raise HTTPException(
                 status_code=404,
                 detail="Nie znaleziono wydarzenia",
             )
-
         registration = conn.execute(
             """
-            INSERT INTO registrations (event_id, name, email)
-            VALUES (%s, %s, %s)
-            RETURNING id, event_id, name, email
+            INSERT INTO registrations (event_id, user_id, name, email)
+            VALUES (%s, %s, %s, %s)
+            RETURNING id, event_id, user_id, name, email
             """,
-            (event_id, data.name, data.email),
+            (event_id, user["id"], data.name, data.email),
         ).fetchone()
     return registration
 
+
 @app.delete("/api/registrations/{registration_id}")
-def delete_registration(registration_id: int):
+def delete_registration(
+    registration_id: int,
+    user: dict = Depends(get_current_user),
+):
     with get_connection() as conn:
         registration = conn.execute(
             """
             DELETE FROM registrations
-            WHERE id = %s
+            WHERE id = %s AND user_id = %s
             RETURNING id
             """,
-            (registration_id,),
+            (registration_id, user["id"]),
         ).fetchone()
-
     if registration is None:
         raise HTTPException(
             status_code=404,
             detail="Nie znaleziono zapisu",
         )
-
     return {"message": "Zapis anulowany"}
 
 @app.get("/health")
