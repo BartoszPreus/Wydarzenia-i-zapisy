@@ -239,12 +239,19 @@ docker compose down
 
 ## Frontend
 
-Aplikacja udostępnia dwa widoki:
+Aplikacja udostępnia trzy widoki:
 
-- `index.html` — lista wydarzeń z odnośnikami do szczegółów.
-- `events.html?id=1` — szczegóły wybranego wydarzenia, formularz zapisu i anulowanie zapisu.
+- `index.html` — lista wydarzeń.
+- `events.html?id=1` — szczegóły wydarzenia, formularz zapisu i anulowanie zapisu.
+- `login.html` — logowanie, sprawdzenie zalogowanego konta i wylogowanie.
 
 Frontend komunikuje się wyłącznie z API backendu.
+
+Token JWT jest przechowywany w `sessionStorage` danej karty przeglądarki. Hasło nie jest zapisywane w `sessionStorage`. Widok logowania potwierdza konto przez `/api/auth/me`.
+
+Wylogowanie usuwa token z tej karty. Nie unieważnia jego wcześniej skopiowanych kopii; token ma termin ważności ustawiony przez backend.
+
+Konta można obecnie zakładać przez API. Formularz zakładania konta zostanie dodany później.
 
 Przycisk anulowania dotyczy zapisu utworzonego na aktualnie otwartej stronie. Po odświeżeniu numer zapisu nie jest pamiętany przez frontend, ale sam zapis pozostaje w bazie.
 

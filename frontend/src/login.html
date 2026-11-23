@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Logowanie</title>
+  </head>
+  <body>
+    <a href="index.html">Wróć do listy wydarzeń</a>
+
+    <h1>Logowanie</h1>
+    <p id="konto">Nie jesteś zalogowany.</p>
+    <p id="komunikat" role="status"></p>
+
+    <form id="formularz">
+      <p>
+        <label for="email">Email:</label>
+        <input id="email" type="email" maxlength="255"
+               autocomplete="username" required />
+      </p>
+      <p>
+        <label for="haslo">Hasło:</label>
+        <input id="haslo" type="password" maxlength="128"
+               autocomplete="current-password" required />
+      </p>
+      <button id="zaloguj" type="submit">Zaloguj się</button>
+    </form>
+
+    <button id="wyloguj" type="button" hidden>Wyloguj się</button>
+
+    <script>
+      const formularz = document.getElementById("formularz");
+      const konto = document.getElementById("konto");
+      const komunikat = document.getElementById("komunikat");
+      const zaloguj = document.getElementById("zaloguj");
+      const wyloguj = document.getElementById("wyloguj");
+
+      async function pokazKonto() {
+        const token = sessionStorage.getItem("access_token");
+
+        if (!token) {
+          konto.textContent = "Nie jesteś zalogowany.";
+          wyloguj.hidden = true;
+          return;
+        }
+
+        try {
+          const response = await fetch("http://localhost:8000/api/auth/me", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const user = await response.json();
+
+          if (sessionStorage.getItem("access_token") !== token) {
+            return;
+          }
+
+          if (response.status === 401) {
+            sessionStorage.removeItem("access_token");
+            konto.textContent = "Nie jesteś zalogowany.";
+            komunikat.textContent = "Zaloguj się ponownie.";
+            wyloguj.hidden = true;
+            return;
+          }
+
+          if (!response.ok) {
+            throw new Error("Nie udało się sprawdzić konta.");
+          }
+
+          konto.textContent = `Zalogowany: ${user.name} (${user.email})`;
+          wyloguj.hidden = false;
+        } catch {
+          if (sessionStorage.getItem("access_token") === token) {
+            konto.textContent = "Nie udało się sprawdzić konta.";
+          }
+        }
+      }
+
+      formularz.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        zaloguj.disabled = true;
+        wyloguj.disabled = true;
+        komunikat.textContent = "Logowanie...";
+
+        try {
+          const response = await fetch("http://localhost:8000/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email: document.getElementById("email").value,
+              password: document.getElementById("haslo").value,
+            }),
+          });
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.detail || "Nie udało się zalogować.");
+          }
+
+          sessionStorage.setItem("access_token", result.access_token);
+          formularz.reset();
+          komunikat.textContent = "";
+          await pokazKonto();
+        } catch (error) {
+          komunikat.textContent = error.message;
+        } finally {
+          zaloguj.disabled = false;
+          wyloguj.disabled = false;
+        }
+      });
+
+      wyloguj.addEventListener("click", () => {
+        sessionStorage.removeItem("access_token");
+        formularz.reset();
+        komunikat.textContent = "Wylogowano.";
+        pokazKonto();
+      });
+
+      pokazKonto();
+    </script>
+  </body>
+</html>
