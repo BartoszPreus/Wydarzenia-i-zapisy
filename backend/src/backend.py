@@ -2,6 +2,7 @@ import os
 
 import psycopg
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
@@ -90,6 +91,23 @@ def get_connection():
         row_factory=dict_row
     )
 
+def add_history(conn, action, actor_user_id, registration_id=None,
+                target_user_id=None, old_data=None, new_data=None):
+    conn.execute(
+        """
+        INSERT INTO history (registration_id, target_user_id, actor_user_id,
+                             action, old_data, new_data)
+        VALUES (%s, %s, %s, %s, %s, %s)
+        """,
+        (
+            registration_id,
+            target_user_id,
+            actor_user_id,
+            action,
+            Jsonb(old_data) if old_data is not None else None,
+            Jsonb(new_data) if new_data is not None else None,
+        ),
+    )
 
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
@@ -139,6 +157,13 @@ def register_user(data: UserCreate):
                 status_code=409,
                 detail="Konto z takim adresem email już istnieje",
             )
+        add_history(
+            conn,
+            "created",
+            actor_user_id=user["id"],
+            target_user_id=user["id"],
+            new_data=dict(user),
+        )
     return user
 
 @app.post("/api/auth/login")
@@ -243,8 +268,14 @@ def create_registration(
             """,
             (event_id, user["id"], data.name, data.email),
         ).fetchone()
+        add_history(
+            conn,
+            "created",
+            actor_user_id=user["id"],
+            registration_id=registration["id"],
+            new_data=dict(registration),
+        )
     return registration
-
 
 @app.delete("/api/registrations/{registration_id}")
 def delete_registration(
@@ -261,10 +292,17 @@ def delete_registration(
             """,
             (registration_id, user["id"]),
         ).fetchone()
-    if registration is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Nie znaleziono zapisu",
+        if registration is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Nie znaleziono zapisu",
+            )
+        add_history(
+            conn,
+            "deleted",
+            actor_user_id=user["id"],
+            registration_id=registration["id"],
+            old_data=dict(registration),
         )
     return {"message": "Zapis anulowany"}
 
@@ -289,6 +327,13 @@ def health():
             conn.execute("""
                 SELECT id, name, email, password_hash, created_at
                 FROM users
+                LIMIT 1
+            """).fetchone()
+            
+            conn.execute("""
+                SELECT id, registration_id, target_user_id, actor_user_id,
+                       action, changed_at, old_data, new_data
+                FROM history
                 LIMIT 1
             """).fetchone()
 
