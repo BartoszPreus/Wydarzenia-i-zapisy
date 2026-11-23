@@ -3,27 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Historia zgłoszenia</title>
+    <title>Historia moich zgłoszeń</title>
   </head>
   <body>
     <p><a href="index.html">Lista wydarzeń</a></p>
     <p><a href="registrations.html">Moje zgłoszenia</a></p>
     <p><a href="login.html">Logowanie / konto</a></p>
 
-    <h1>Historia zgłoszenia</h1>
-
-    <form id="formularz">
-      <label for="numer">Numer zgłoszenia:</label>
-      <input id="numer" type="number" min="1" required />
-      <button type="submit">Pokaż historię</button>
-    </form>
-
+    <h1 id="naglowek">Historia moich zgłoszeń</h1>
+    <p id="wszystkie" hidden>
+      <a href="history.html">Pokaż historię wszystkich moich zgłoszeń</a>
+    </p>
     <p id="komunikat" role="status"></p>
 
     <table id="tabela" border="1" hidden>
       <thead>
         <tr>
           <th>Kiedy</th>
+          <th>Wydarzenie</th>
+          <th>Nr zgłoszenia</th>
           <th>Operacja</th>
           <th>Kto</th>
           <th>Dane przed</th>
@@ -34,42 +32,46 @@
     </table>
 
     <script>
-      const formularz = document.getElementById("formularz");
-      const numer = document.getElementById("numer");
       const komunikat = document.getElementById("komunikat");
       const tabela = document.getElementById("tabela");
       const wiersze = document.getElementById("wiersze");
+      const idZgloszenia = new URLSearchParams(window.location.search).get("id");
 
       const nazwyOperacji = {
-        created: "dodanie",
-        updated: "zmiana",
-        deleted: "usunięcie (archiwum)",
+        created: "zapis na wydarzenie",
+        updated: "edycja danych",
+        deleted: "anulowanie (archiwum)",
       };
 
-      function pokazDane(dane) {
-        return dane ? JSON.stringify(dane) : "-";
+      function opisDanych(dane) {
+        return dane ? `${dane.name} (${dane.email})` : "-";
       }
 
-      async function pobierzHistorie(id) {
-        tabela.hidden = true;
-        wiersze.textContent = "";
+      async function pobierzHistorie() {
+        let adres = "http://localhost:8000/api/registrations/history";
+
+        if (idZgloszenia) {
+          adres =
+            `http://localhost:8000/api/registrations/${encodeURIComponent(idZgloszenia)}/history`;
+          document.getElementById("naglowek").textContent =
+            `Historia zgłoszenia nr ${idZgloszenia}`;
+          document.getElementById("wszystkie").hidden = false;
+        }
+
         const token = sessionStorage.getItem("access_token");
 
         if (!token) {
-          komunikat.textContent = "Zaloguj się, aby zobaczyć historię zgłoszenia.";
+          komunikat.textContent = "Zaloguj się, aby zobaczyć historię swoich zgłoszeń.";
           return;
         }
 
         komunikat.textContent = "Ładowanie historii...";
 
         try {
-          const response = await fetch(
-            `http://localhost:8000/api/registrations/${encodeURIComponent(id)}/history`,
-            {
-              headers: { Authorization: `Bearer ${token}` },
-              cache: "no-store",
-            }
-          );
+          const response = await fetch(adres, {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+          });
 
           if (response.status === 401) {
             sessionStorage.removeItem("access_token");
@@ -87,12 +89,14 @@
             const tr = document.createElement("tr");
             const komorki = [
               new Date(wpis.changed_at).toLocaleString("pl-PL"),
+              wpis.event_title,
+              `#${wpis.registration_id}`,
               nazwyOperacji[wpis.action] || wpis.action,
               wpis.actor_name
                 ? `${wpis.actor_name} (${wpis.actor_email})`
                 : "nieznany",
-              pokazDane(wpis.old_data),
-              pokazDane(wpis.new_data),
+              opisDanych(wpis.old_data),
+              opisDanych(wpis.new_data),
             ];
 
             for (const tekst of komorki) {
@@ -105,25 +109,14 @@
           }
 
           komunikat.textContent =
-            wpisy.length === 0 ? "Brak wpisów w historii." : "";
+            wpisy.length === 0 ? "Nie masz jeszcze żadnych zmian w zgłoszeniach." : "";
           tabela.hidden = wpisy.length === 0;
         } catch (error) {
           komunikat.textContent = error.message;
         }
       }
 
-      formularz.addEventListener("submit", (event) => {
-        event.preventDefault();
-        window.history.replaceState(null, "", `history.html?id=${numer.value}`);
-        pobierzHistorie(numer.value);
-      });
-
-      const idZAdresu = new URLSearchParams(window.location.search).get("id");
-
-      if (idZAdresu) {
-        numer.value = idZAdresu;
-        pobierzHistorie(idZAdresu);
-      }
+      pobierzHistorie();
     </script>
   </body>
 </html>
