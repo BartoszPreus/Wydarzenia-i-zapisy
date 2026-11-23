@@ -2,14 +2,18 @@ services:
   db:
     image: postgres:17
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-wydarzenia}
+      POSTGRES_USER: ${POSTGRES_USER:-wydarzenia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-12345}
     volumes:
       - db_data:/var/lib/postgresql/data
       - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./database/02-users.sql:/docker-entrypoint-initdb.d/02-users.sql:ro
+      - ./database/03-history.sql:/docker-entrypoint-initdb.d/03-history.sql:ro
+    networks:
+      - app_net
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "${POSTGRES_USER:-wydarzenia}", "-d", "${POSTGRES_DB:-wydarzenia}"]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -17,27 +21,36 @@ services:
   backend:
     build: ./backend
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-wydarzenia}
+      POSTGRES_USER: ${POSTGRES_USER:-wydarzenia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-12345}
+      JWT_SECRET: ${JWT_SECRET:-}
     ports:
       - "8000:8000"
+    networks:
+      - app_net
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=6)"]
       interval: 5s
-      timeout: 3s
+      timeout: 7s
       retries: 5
 
   frontend:
     build: ./frontend
     ports:
       - "8080:80"
+    networks:
+      - app_net
     depends_on:
       backend:
         condition: service_healthy
 
 volumes:
   db_data:
+
+networks:
+  app_net:
+    driver: bridge

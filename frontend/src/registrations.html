@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Moje zgłoszenia</title>
+  </head>
+  <body>
+    <p><a href="index.html">Lista wydarzeń</a></p>
+    <p><a href="login.html">Logowanie / konto</a></p>
+    <p><a href="history.html">Historia zgłoszenia</a></p>
+
+    <h1>Moje zgłoszenia</h1>
+    <p id="komunikat" role="status"></p>
+    <ul id="lista"></ul>
+
+    <script>
+      const lista = document.getElementById("lista");
+      const komunikat = document.getElementById("komunikat");
+
+      function sprawdzLogowanie(response, token) {
+        if (sessionStorage.getItem("access_token") !== token) {
+          return false;
+        }
+
+        if (response.status === 401) {
+          sessionStorage.removeItem("access_token");
+          lista.textContent = "";
+          komunikat.textContent = "Zaloguj się ponownie.";
+          return false;
+        }
+
+        return true;
+      }
+
+      async function pobierzZgloszenia() {
+        lista.textContent = "";
+        const token = sessionStorage.getItem("access_token");
+
+        if (!token) {
+          komunikat.textContent = "Zaloguj się, aby zobaczyć swoje zgłoszenia.";
+          return;
+        }
+
+        komunikat.textContent = "Ładowanie zgłoszeń...";
+
+        try {
+          const response = await fetch(
+            "http://localhost:8000/api/registrations",
+            {
+              headers: { Authorization: `Bearer ${token}` },
+              cache: "no-store",
+            }
+          );
+
+          if (!sprawdzLogowanie(response, token)) {
+            return;
+          }
+
+          if (!response.ok) {
+            throw new Error("Nie udało się pobrać zgłoszeń.");
+          }
+
+          const zapisy = await response.json();
+
+          if (!sprawdzLogowanie(response, token)) {
+            return;
+          }
+
+          komunikat.textContent =
+            zapisy.length === 0 ? "Nie masz zgłoszeń." : "";
+
+          for (const zapis of zapisy) {
+            const li = document.createElement("li");
+            li.textContent =
+              `#${zapis.id}: ${zapis.event_title} — ` +
+              `${zapis.name} (${zapis.email}) `;
+
+            const link = document.createElement("a");
+            link.href = `events.html?id=${zapis.event_id}`;
+            link.textContent = "Szczegóły wydarzenia ";
+
+            const historia = document.createElement("a");
+            historia.href = `history.html?id=${zapis.id}`;
+            historia.textContent = "Historia ";
+            const przycisk = document.createElement("button");
+            przycisk.type = "button";
+            przycisk.textContent = "Anuluj zapis";
+            przycisk.addEventListener("click", () => {
+              anulujZgloszenie(zapis.id, li, przycisk);
+            });
+
+            li.appendChild(link);
+            li.appendChild(historia);
+            li.appendChild(przycisk);
+            
+            lista.appendChild(li);
+          }
+        } catch {
+          if (sessionStorage.getItem("access_token") === token) {
+            komunikat.textContent = "Nie udało się pobrać zgłoszeń.";
+          }
+        }
+      }
+
+      async function anulujZgloszenie(id, li, przycisk) {
+        const token = sessionStorage.getItem("access_token");
+
+        if (!token) {
+          lista.textContent = "";
+          komunikat.textContent = "Zaloguj się ponownie.";
+          return;
+        }
+
+        przycisk.disabled = true;
+        komunikat.textContent = "Anulowanie...";
+
+        try {
+          const response = await fetch(
+            `http://localhost:8000/api/registrations/${id}`,
+            {
+              method: "DELETE",
+              headers: { Authorization: `Bearer ${token}` },
+            }
+          );
+
+          if (!sprawdzLogowanie(response, token)) {
+            return;
+          }
+
+          if (!response.ok && response.status !== 404) {
+            throw new Error("Nie udało się anulować zapisu.");
+          }
+
+          const result = await response.json();
+
+          if (!sprawdzLogowanie(response, token)) {
+            return;
+          }
+
+          li.remove();
+          komunikat.textContent = response.ok
+            ? result.message
+            : result.detail;
+        } catch {
+          if (sessionStorage.getItem("access_token") === token) {
+            komunikat.textContent = "Nie udało się anulować zapisu.";
+          }
+        } finally {
+          przycisk.disabled = false;
+        }
+      }
+
+      window.addEventListener("pageshow", pobierzZgloszenia);
+    </script>
+  </body>
+</html>

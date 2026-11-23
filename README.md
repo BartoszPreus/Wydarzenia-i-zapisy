@@ -1,29 +1,68 @@
 # Wydarzenia i zapisy
 
-Projekt na przedmiot Metody Wirtualizacji. Aplikacja składa się z backendu FastAPI, bazy PostgreSQL i frontendu HTML/JavaScript serwowanego przez nginx.
+Projekt na przedmiot Metody Wirtualizacji. Aplikacja pozwala założyć konto, zalogować się, przeglądać wydarzenia, zapisywać się na nie i anulować zapisy. Każda zmiana zgłoszenia i założenie konta są zapisywane w historii zmian.
+
+## Architektura
+
+Aplikacja składa się z trzech usług uruchamianych przez Docker Compose:
+
+```text
+ przeglądarka
+     |  http://localhost:8080 (strony HTML)
+     v
+ [frontend: nginx] -- obraz z frontend/Dockerfile
+     |
+ przeglądarka wywołuje API: http://localhost:8000 (JSON)
+     v
+ [backend: FastAPI + uvicorn] -- obraz z backend/Dockerfile
+     |  sieć app_net (host "db", port 5432)
+     v
+ [db: postgres:17] -- wolumen db_data
+```
+
+- **frontend**: statyczne strony HTML/JavaScript serwowane przez nginx (port `8080`). Strony komunikują się wyłącznie z API backendu.
+- **backend**: API w FastAPI (port `8000`). Łączy się z bazą przez sieć Compose pod nazwą hosta `db`.
+- **db**: oficjalny obraz `postgres:17`. Port bazy nie jest publikowany na zewnątrz. Dane są trwałe dzięki nazwanemu wolumenowi `db_data`.
+- Wszystkie usługi należą do jawnie zdefiniowanej sieci `app_net` (driver `bridge`).
+- Kolejność startu wymuszają healthchecki i `depends_on: condition: service_healthy`.
 
 ## Konfiguracja
 
-Przed pierwszym uruchomieniem skopiuj przykładową konfigurację:
+Projekt ma domyślną konfigurację w `compose.yaml` i można go uruchomić bez tworzenia pliku `.env`.
+
+| Zmienna | Domyślna wartość |
+|---|---|
+| `POSTGRES_DB` | `wydarzenia` |
+| `POSTGRES_USER` | `wydarzenia` |
+| `POSTGRES_PASSWORD` | `12345` |
+| `JWT_SECRET` | Losowy klucz generowany przy starcie backendu |
+
+Aby użyć własnej konfiguracji, przed pierwszym uruchomieniem opcjonalnie skopiuj plik przykładowy:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Zmienne w pliku `.env`:
+Wartości z `.env` nadpisują domyślne ustawienia Compose. Lokalny `.env` jest pomijany przez Git.
 
-- `POSTGRES_DB` — nazwa bazy danych.
-- `POSTGRES_USER` — użytkownik bazy danych.
-- `POSTGRES_PASSWORD` — hasło użytkownika bazy danych.
-
-Plik `.env.example` zawiera przykładowe wartości. Lokalny `.env` jest pomijany przez Git.
+Zmiana tych ustawień nie zmienia nazwy istniejącej bazy ani hasła zapisanego już w wolumenie PostgreSQL.
 
 ## Uruchomienie
 
-Uruchom Docker Desktop, a następnie wykonaj w katalogu projektu:
+Wymagany jest Docker Desktop. Z czystego klonu repozytorium:
 
 ```powershell
+git clone https://github.com/BartoszPreus/Wydarzenia-i-zapisy.git
+cd Wydarzenia-i-zapisy
 docker compose up -d --build
+```
+
+Nie są potrzebne żadne ręczne kroki: baza tworzy schemat i dane startowe automatycznie przy pierwszym uruchomieniu.
+
+Sprawdzenie statusu usług:
+
+```powershell
+docker compose ps
 ```
 
 Adresy:
@@ -31,51 +70,48 @@ Adresy:
 - Frontend: http://localhost:8080
 - Lista wydarzeń w API: http://localhost:8000/api/events
 
+Zatrzymanie projektu z zachowaniem danych:
+
+```powershell
+docker compose down
+```
+
+Zatrzymanie z usunięciem danych bazy (kolejne uruchomienie utworzy bazę od nowa):
+
+```powershell
+docker compose down -v
+```
+
+## Testy
+
+Testy automatyczne endpointów backendu znajdują się w `backend/tests/test_api.py` (pytest + `TestClient` z FastAPI). Działają wewnątrz kontenera backendu na prawdziwej bazie.
+
+Przy uruchomionym projekcie (`docker compose up -d --build`) wszystkie testy uruchamia jedna komenda:
+
+```powershell
+docker compose exec backend python -m pytest -v
+```
+
+Testy obejmują każdy endpoint, każdy przypadek błędu (`400`, `401`, `404`, `409`, `503`) oraz zmianę od klienta: wpisy historii (kto i kiedy dodał lub usunął rekord) i archiwizację anulowanego zgłoszenia. Każdy test zakłada własne konto z losowym adresem email, więc testy można uruchamiać wielokrotnie. Testy zostawiają w bazie konta testowe `test-...@example.com`.
+
 ## API
 
-API zwraca dane w formacie JSON.
+Backend jest dostępny pod adresem `http://localhost:8000`. Dane żądań i odpowiedzi API mają format JSON.
 
-- `GET /api/events` — zwraca tablicę wydarzeń, kod `200`.
-- `GET /api/events/{event_id}` — zwraca pojedynczy obiekt wydarzenia, kod `200`.
+| Metoda | Ścieżka | Działanie | Kod sukcesu | Token |
+|---|---|---|---|---|
+| GET | `/api/events` | Pobranie listy wydarzeń | `200` | nie |
+| GET | `/api/events/{event_id}` | Pobranie pojedynczego wydarzenia | `200` | nie |
+| POST | `/api/auth/register` | Utworzenie konta użytkownika | `201` | nie |
+| POST | `/api/auth/login` | Logowanie i uzyskanie tokena | `200` | nie |
+| GET | `/api/auth/me` | Pobranie danych zalogowanego użytkownika | `200` | tak |
+| GET | `/api/registrations` | Pobranie własnych aktywnych zgłoszeń | `200` | tak |
+| POST | `/api/events/{event_id}/registrations` | Utworzenie zapisu na wydarzenie | `201` | tak |
+| DELETE | `/api/registrations/{registration_id}` | Anulowanie zapisu (przeniesienie do archiwum) | `200` | tak |
+| GET | `/api/registrations/{registration_id}/history` | Historia zmian zgłoszenia | `200` | tak |
+| GET | `/health` | Sprawdzenie połączenia z bazą i odczytu tabel | `200` | nie |
 
-Obiekt wydarzenia zawiera pola: `id`, `title`, `description`, `starts_at`, `location`, `address`, `city`, `capacity`.
-
-Jeżeli wydarzenie o podanym identyfikatorze nie istnieje, API zwraca kod `404` oraz:
-
-```json
-{
-  "detail": "Nie znaleziono wydarzenia"
-}
-```
-### Zapisywanie uczestnika
-
-`POST /api/events/{event_id}/registrations`
-
-Żądanie przyjmuje JSON z wymaganymi polami `name` i `email`:
-
-```json
-{
-  "name": "Anna Nowak",
-  "email": "anna@example.com"
-}
-```
-
-Imię musi mieć od 1 do 100 znaków po usunięciu początkowych i końcowych białych znaków. E-mail musi mieć podstawowy format adresu i maksymalnie 255 znaków.
-
-Poprawny zapis zwraca kod `201` i utworzony rekord, przykładowo:
-
-```json
-{
-  "id": 2,
-  "event_id": 1,
-  "name": "Anna Nowak",
-  "email": "anna@example.com"
-}
-```
-
-Identyfikator zapisu jest nadawany automatycznie.
-
-Błędne dane zwracają kod `400`:
+Parametry `event_id` i `registration_id` muszą być liczbami całkowitymi. Niepoprawna wartość, np. `abc`, lub błędne dane w treści żądania powodują odpowiedź `400`:
 
 ```json
 {
@@ -83,7 +119,21 @@ Błędne dane zwracają kod `400`:
 }
 ```
 
-Nieistniejące wydarzenie zwraca kod `404`:
+Endpointy oznaczone jako wymagające tokena przyjmują nagłówek:
+
+```http
+Authorization: Bearer TOKEN
+```
+
+Brak tokena, token niepoprawny, wygasły lub wskazujący nieistniejące konto daje `401`.
+
+### Wydarzenia
+
+`GET /api/events` zwraca tablicę obiektów. Jeśli nie ma wydarzeń, zwraca pustą tablicę `[]`.
+
+`GET /api/events/{event_id}` zwraca jeden obiekt. Obiekt wydarzenia zawiera pola: `id`, `title`, `description`, `starts_at`, `location`, `address`, `city`, `capacity`.
+
+Jeżeli wydarzenie nie istnieje, API zwraca `404`:
 
 ```json
 {
@@ -91,13 +141,83 @@ Nieistniejące wydarzenie zwraca kod `404`:
 }
 ```
 
-### Anulowanie zapisu
+### Zakładanie konta
+
+`POST /api/auth/register`
+
+```json
+{
+  "name": "Bartek Demo",
+  "email": "bartek.demo@example.com",
+  "password": "StudenckieHaslo123!"
+}
+```
+
+Imię musi mieć od 1 do 100 znaków, email podstawowy format adresu i maksymalnie 255 znaków, a hasło od 15 do 128 znaków. Początkowe i końcowe białe znaki imienia oraz emaila są usuwane, a email jest zapisywany małymi literami. Hasło jest przechowywane jako hash Argon2.
+
+Poprawne utworzenie konta zwraca `201` i obiekt z polami `id`, `name`, `email`. Odpowiedź nie zawiera hasła ani jego hasha. Utworzenie konta zapisuje wpis `created` w historii.
+
+Błędy: `400` przy niepoprawnych danych, `409` gdy konto z takim adresem email już istnieje.
+
+### Logowanie
+
+`POST /api/auth/login`
+
+```json
+{
+  "email": "bartek.demo@example.com",
+  "password": "StudenckieHaslo123!"
+}
+```
+
+Poprawne logowanie zwraca `200` oraz pola `access_token` i `token_type`. Token JWT jest ważny przez 30 minut.
+
+Błędy: `400` przy niepoprawnej strukturze danych lub formacie emaila, `401` przy nieprawidłowym emailu lub haśle.
+
+Klucz podpisujący można ustawić przez zmienną `JWT_SECRET`. Domyślnie jest losowany przy starcie backendu, więc restart backendu wymaga ponownego logowania.
+
+### Dane zalogowanego użytkownika
+
+`GET /api/auth/me` zwraca `200` i obiekt z polami `id`, `name`, `email`.
+
+### Własne zgłoszenia
+
+`GET /api/registrations` zwraca `200` i tablicę aktywnych (nieanulowanych) zgłoszeń zalogowanego użytkownika. Każdy obiekt zawiera pola: `id`, `event_id`, `user_id`, `name`, `email`, `event_title`. Jeśli użytkownik nie ma zgłoszeń, odpowiedzią jest `[]`.
+
+### Zapisywanie uczestnika
+
+`POST /api/events/{event_id}/registrations`
+
+```json
+{
+  "name": "Anna Nowak",
+  "email": "anna@example.com"
+}
+```
+
+Imię musi mieć od 1 do 100 znaków po usunięciu początkowych i końcowych białych znaków. E-mail musi mieć podstawowy format adresu i maksymalnie 255 znaków. Zgłoszenie jest przypisywane do konta z tokena, a nie do danych z treści żądania.
+
+Poprawny zapis zwraca `201` i utworzony rekord:
+
+```json
+{
+  "id": 2,
+  "event_id": 1,
+  "user_id": 1,
+  "name": "Anna Nowak",
+  "email": "anna@example.com"
+}
+```
+
+Utworzenie zapisu dodaje wpis `created` w historii. Błędy: `400` przy błędnych danych, `404` przy nieistniejącym wydarzeniu.
+
+### Anulowanie zapisu (miękkie usuwanie)
 
 `DELETE /api/registrations/{registration_id}`
 
-Parametr `registration_id` oznacza identyfikator zapisu zwrócony podczas tworzenia go przez POST. Żądanie nie wymaga treści JSON.
+Żądanie nie wymaga treści JSON. Zgłoszenie **nie jest usuwane z bazy**. Backend ustawia mu datę `deleted_at` (przeniesienie do archiwum) i zapisuje wpis `deleted` w historii. Zarchiwizowane zgłoszenie nie pojawia się na liście własnych zgłoszeń, ale jego historia pozostaje dostępna.
 
-Poprawne anulowanie zwraca kod `200`:
+Poprawne anulowanie zwraca `200`:
 
 ```json
 {
@@ -105,64 +225,112 @@ Poprawne anulowanie zwraca kod `200`:
 }
 ```
 
-Jeżeli zapis nie istnieje, API zwraca kod `404`:
+Anulować można wyłącznie własne, aktywne zgłoszenie. Jeśli zapis nie istnieje, należy do innego konta lub był już anulowany, API zwraca `404`:
 
 ```json
 {
   "detail": "Nie znaleziono zapisu"
 }
 ```
-### Sprawdzenie działania backendu
 
-`GET /health`
+### Historia zmian zgłoszenia
 
-Endpoint potwierdza, że backend działa i obsługuje żądania HTTP. Zwraca kod `200` oraz:
+`GET /api/registrations/{registration_id}/history`
+
+Zwraca `200` i tablicę wpisów historii zgłoszenia (również zarchiwizowanego), od najstarszego:
 
 ```json
-{
-  "status": "ok"
-}
+[
+  {
+    "id": 2,
+    "registration_id": 5,
+    "action": "created",
+    "changed_at": "2026-11-23T10:15:00.123456Z",
+    "actor_user_id": 1,
+    "actor_name": "Anna Nowak",
+    "actor_email": "anna@example.com",
+    "old_data": null,
+    "new_data": {"id": 5, "event_id": 1, "user_id": 1, "name": "Anna Nowak", "email": "anna@example.com"}
+  },
+  {
+    "id": 3,
+    "registration_id": 5,
+    "action": "deleted",
+    "changed_at": "2026-11-23T10:20:00.654321Z",
+    "actor_user_id": 1,
+    "actor_name": "Anna Nowak",
+    "actor_email": "anna@example.com",
+    "old_data": {"id": 5, "event_id": 1, "user_id": 1, "name": "Anna Nowak", "email": "anna@example.com"},
+    "new_data": null
+  }
+]
 ```
 
-Ten wariant endpointu nie sprawdza połączenia z bazą danych.
+Pola: `action` (co się stało), `changed_at` (kiedy), `actor_user_id`, `actor_name`, `actor_email` (kto), `old_data` i `new_data` (dane rekordu przed i po zmianie).
 
-## Dane bazy
+Historię może zobaczyć tylko właściciel zgłoszenia. Dla zgłoszenia nieistniejącego lub należącego do innego konta API zwraca `404` z komunikatem `Nie znaleziono zapisu`.
 
-Dane PostgreSQL są przechowywane w nazwanym wolumenie `db_data`. Plik `database/init.sql` tworzy schemat i dane początkowe przy inicjalizacji pustej bazy.
+### Sprawdzenie gotowości backendu
 
-Zatrzymanie projektu z zachowaniem danych:
+`GET /health` sprawdza połączenie z PostgreSQL oraz odczyt wymaganych kolumn tabel `events`, `registrations`, `users` i `history`.
+
+- `200` i `{"status":"ok"}`: wszystkie odczyty zakończyły się poprawnie.
+- `503` i `{"status":"error"}`: problem z połączeniem, odczytem lub przekroczeniem czasu zapytania.
+
+Pusta tabela nie oznacza awarii. Sprawdzenie nie zapisuje ani nie usuwa danych.
+
+## Baza danych
+
+Dane PostgreSQL są przechowywane w nazwanym wolumenie `db_data`. Przy inicjalizacji pustej bazy wykonywane są kolejno:
+
+1. `database/init.sql`: tabele `events` i `registrations` oraz dane startowe.
+2. `database/02-users.sql`: tabela kont `users` i powiązanie zgłoszenia z kontem (`registrations.user_id`).
+3. `database/03-history.sql`: kolumna `registrations.deleted_at` (archiwum) i tabela `history`.
+
+Tabela `history` jest powiązana kluczami obcymi z zasobem, którego dotyczy wpis (`registration_id` lub `target_user_id`), oraz z kontem, które wykonało zmianę (`actor_user_id`). Zapisuje operację (`action`), czas (`changed_at`) oraz dane przed i po zmianie (`old_data`, `new_data` w formacie JSONB).
+
+Skrypty z `database/` wykonują się tylko przy pierwszym uruchomieniu na pustym wolumenie. Dla wolumenu utworzonego przed dodaniem `03-history.sql` można go wykonać jednorazowo bez utraty danych:
 
 ```powershell
-docker compose down
+docker compose exec db psql -U wydarzenia -d wydarzenia -f /docker-entrypoint-initdb.d/03-history.sql
 ```
+
+Zgłoszenia ze skryptu startowego nie mają przypisanego konta (`user_id = NULL`) i nie można ich anulować przez konto użytkownika.
 
 ## Frontend
 
-Aplikacja udostępnia dwa widoki:
+Aplikacja udostępnia pięć widoków:
 
-- `index.html` — lista wydarzeń z odnośnikami do szczegółów.
-- `events.html?id=1` — szczegóły wybranego wydarzenia, formularz zapisu i anulowanie zapisu.
+- `index.html`: lista wydarzeń.
+- `events.html?id=1`: szczegóły wydarzenia, formularz zapisu i anulowanie zapisu.
+- `login.html`: zakładanie konta, logowanie, sprawdzenie zalogowanego konta i wylogowanie.
+- `registrations.html`: lista własnych zgłoszeń z możliwością anulowania i linkiem do historii.
+- `history.html?id=1`: historia zmian zgłoszenia (kto, kiedy i jaką operację wykonał). Numer zgłoszenia można wpisać ręcznie, co pozwala zobaczyć historię także zgłoszeń anulowanych.
 
-Frontend komunikuje się wyłącznie z API backendu.
-
-Przycisk anulowania dotyczy zapisu utworzonego na aktualnie otwartej stronie. Po odświeżeniu numer zapisu nie jest pamiętany przez frontend, ale sam zapis pozostaje w bazie.
+Frontend komunikuje się wyłącznie z API backendu. Token JWT jest przechowywany w `sessionStorage` danej karty przeglądarki; hasło nie jest nigdzie zapisywane. Wylogowanie usuwa token z tej karty.
 
 ## Healthchecki i kolejność uruchamiania
 
-Przy uruchamianiu projektu:
-
-1. PostgreSQL uzyskuje status `healthy` po poprawnym sprawdzeniu przez `pg_isready`.
-2. Backend rozpoczyna uruchamianie po uzyskaniu gotowości przez bazę.
-3. Healthcheck backendu wywołuje `/health`.
-4. Frontend rozpoczyna uruchamianie po uzyskaniu przez backend statusu `healthy`.
-
-Endpoint `/health` potwierdza odpowiadanie backendu przez HTTP. Nie wykonuje zapytania do bazy.
+1. PostgreSQL uzyskuje status `healthy` po poprawnym sprawdzeniu przez `pg_isready` przez TCP (`-h 127.0.0.1`), czyli dopiero po zakończeniu inicjalizacji bazy.
+2. Backend startuje po uzyskaniu gotowości przez bazę.
+3. Healthcheck backendu wywołuje `/health`, który sprawdza połączenie z bazą i odczyt tabel aplikacji. Odpowiedź `503` oznacza nieudaną próbę; po pięciu kolejnych nieudanych próbach backend ma status `unhealthy`.
+4. Frontend startuje po uzyskaniu przez backend statusu `healthy`.
 
 ## Scenariusz sprawdzenia
 
-1. Uruchomić projekt i sprawdzić statusy usług przez `docker compose ps`.
-2. Przejść z listy do szczegółów wydarzenia.
-3. Utworzyć i anulować zapis.
-4. Sprawdzić odpowiedzi API `400` i `404`.
-5. Utworzyć kolejny zapis, zanotować jego identyfikator i zatrzymać projekt przez `docker compose down`.
-6. Ponownie uruchomić projekt i sprawdzić, czy zachowany zapis można anulować.
+1. `docker compose up -d --build`, a następnie `docker compose ps`: `db` i `backend` mają status `healthy`.
+2. `docker compose exec backend python -m pytest -v`: wszystkie testy przechodzą.
+3. Na http://localhost:8080/login.html założyć konto i zalogować się.
+4. Przejść z listy do szczegółów wydarzenia i zapisać się.
+5. W „Moje zgłoszenia” otworzyć historię zgłoszenia (wpis „dodanie”), wrócić i anulować zgłoszenie.
+6. W „Historia zgłoszenia” wpisać numer anulowanego zgłoszenia: widoczne są wpisy „dodanie” i „usunięcie (archiwum)” z autorem i czasem.
+7. `docker compose down` i ponowne `docker compose up -d`: dane i historia są zachowane.
+
+## Wykorzystanie AI
+
+Podczas pracy nad projektem korzystaliśmy z asystentów AI (Codex oraz Claude) jako pomocy przy:
+
+- przygotowaniu propozycji kodu (widoki HTML, testy),
+- wyszukiwaniu błędów i redagowaniu dokumentacji.
+
+Każdą zaproponowaną zmianę samodzielnie wprowadzaliśmy, czytaliśmy ze zrozumieniem, uruchamialiśmy i sprawdzaliśmy (ręcznie oraz testami) przed commitem. Odpowiedzialność za ostateczny kształt kodu ponosi zespół.

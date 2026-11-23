@@ -2,21 +2,66 @@ import os
 
 import psycopg
 from psycopg.rows import dict_row
-from fastapi import FastAPI, HTTPException
+from psycopg.types.json import Jsonb
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pwdlib import PasswordHash
+import secrets
+from datetime import datetime, timedelta, timezone
+import jwt
+from jwt.exceptions import InvalidTokenError
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 class RegistrationCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
-
     name: str = Field(min_length=1, max_length=100)
     email: str = Field(
         max_length=255,
         pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
     )
 
+class UserCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(
+        max_length=255,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+    )
+    password: str = Field(min_length=15, max_length=128)
+    @field_validator("name", mode="before")
+    @classmethod
+    def clean_name(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+    @field_validator("email", mode="before")
+    @classmethod
+    def clean_email(cls, value):
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+class UserLogin(BaseModel):
+    email: str = Field(
+        max_length=255,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+    )
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def clean_email(cls, value):
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+    
+password_hasher = PasswordHash.recommended()
+
+JWT_SECRET = os.environ.get("JWT_SECRET") or secrets.token_urlsafe(32)
+bearer_scheme = HTTPBearer(auto_error=False)
+dummy_password_hash = password_hasher.hash(secrets.token_urlsafe(32))
 
 app = FastAPI()
 
@@ -32,7 +77,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
@@ -42,8 +87,159 @@ def get_connection():
         dbname=os.environ["POSTGRES_DB"],
         user=os.environ["POSTGRES_USER"],
         password=os.environ["POSTGRES_PASSWORD"],
+        connect_timeout=2,
         row_factory=dict_row
     )
+
+def add_history(conn, action, actor_user_id, registration_id=None,
+                target_user_id=None, old_data=None, new_data=None):
+    conn.execute(
+        """
+        INSERT INTO history (registration_id, target_user_id, actor_user_id,
+                             action, old_data, new_data)
+        VALUES (%s, %s, %s, %s, %s, %s)
+        """,
+        (
+            registration_id,
+            target_user_id,
+            actor_user_id,
+            action,
+            Jsonb(old_data) if old_data is not None else None,
+            Jsonb(new_data) if new_data is not None else None,
+        ),
+    )
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+):
+    auth_error = HTTPException(
+        status_code=401,
+        detail="Brak lub nieprawidłowy token",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+    if credentials is None:
+        raise auth_error
+    try:
+        payload = jwt.decode(
+            credentials.credentials,
+            JWT_SECRET,
+            algorithms=["HS256"],
+            options={"require": ["exp", "sub"]},
+        )
+        user_id = int(payload["sub"])
+    except (InvalidTokenError, ValueError, TypeError):
+        raise auth_error
+    with get_connection() as conn:
+        user = conn.execute(
+            "SELECT id, name, email FROM users WHERE id = %s",
+            (user_id,),
+        ).fetchone()
+    if user is None:
+        raise auth_error
+    return user
+
+@app.post("/api/auth/register", status_code=201)
+def register_user(data: UserCreate):
+    hashed_password = password_hasher.hash(data.password)
+    with get_connection() as conn:
+        user = conn.execute(
+            """
+            INSERT INTO users (name, email, password_hash)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (email) DO NOTHING
+            RETURNING id, name, email
+            """,
+            (data.name, data.email, hashed_password),
+        ).fetchone()
+        if user is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Konto z takim adresem email już istnieje",
+            )
+        add_history(
+            conn,
+            "created",
+            actor_user_id=user["id"],
+            target_user_id=user["id"],
+            new_data=dict(user),
+        )
+    return user
+
+@app.post("/api/auth/login")
+def login_user(data: UserLogin):
+    with get_connection() as conn:
+        user = conn.execute(
+            "SELECT id, password_hash FROM users WHERE email = %s",
+            (data.email,),
+        ).fetchone()
+    stored_hash = (
+        user["password_hash"] if user is not None else dummy_password_hash
+    )
+    password_valid = password_hasher.verify(data.password, stored_hash)
+    if user is None or not password_valid:
+        raise HTTPException(
+            status_code=401,
+            detail="Nieprawidłowy email lub hasło",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    token = jwt.encode(
+        {
+            "sub": str(user["id"]),
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=30),
+        },
+        JWT_SECRET,
+        algorithm="HS256",
+    )
+    return {"access_token": token, "token_type": "bearer"}
+
+
+@app.get("/api/auth/me")
+def get_me(user: dict = Depends(get_current_user)):
+    return user
+
+@app.get("/api/registrations")
+def get_my_registrations(user: dict = Depends(get_current_user)):
+    with get_connection() as conn:
+        return conn.execute(
+            """
+            SELECT r.id, r.event_id, r.user_id, r.name, r.email,
+                   e.title AS event_title
+            FROM registrations AS r
+            JOIN events AS e ON e.id = r.event_id
+            WHERE r.user_id = %s AND r.deleted_at IS NULL
+            ORDER BY r.id DESC
+            """,
+            (user["id"],),
+        ).fetchall()
+
+@app.get("/api/registrations/{registration_id}/history")
+def get_registration_history(
+    registration_id: int,
+    user: dict = Depends(get_current_user),
+):
+    with get_connection() as conn:
+        registration = conn.execute(
+            "SELECT id FROM registrations WHERE id = %s AND user_id = %s",
+            (registration_id, user["id"]),
+        ).fetchone()
+        if registration is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Nie znaleziono zapisu",
+            )
+        return conn.execute(
+            """
+            SELECT h.id, h.registration_id, h.action, h.changed_at,
+                   h.actor_user_id, u.name AS actor_name,
+                   u.email AS actor_email, h.old_data, h.new_data
+            FROM history AS h
+            LEFT JOIN users AS u ON u.id = h.actor_user_id
+            WHERE h.registration_id = %s
+            ORDER BY h.changed_at, h.id
+            """,
+            (registration_id,),
+        ).fetchall()
 
 @app.get("/api/events")
 def get_events():
@@ -76,49 +272,102 @@ def get_event(event_id: int):
 
 
 @app.post("/api/events/{event_id}/registrations", status_code=201)
-def create_registration(event_id: int, data: RegistrationCreate):
+def create_registration(
+    event_id: int,
+    data: RegistrationCreate,
+    user: dict = Depends(get_current_user),
+):
     with get_connection() as conn:
         event = conn.execute(
             "SELECT id FROM events WHERE id = %s",
             (event_id,),
         ).fetchone()
-
         if event is None:
             raise HTTPException(
                 status_code=404,
                 detail="Nie znaleziono wydarzenia",
             )
-
         registration = conn.execute(
             """
-            INSERT INTO registrations (event_id, name, email)
-            VALUES (%s, %s, %s)
-            RETURNING id, event_id, name, email
+            INSERT INTO registrations (event_id, user_id, name, email)
+            VALUES (%s, %s, %s, %s)
+            RETURNING id, event_id, user_id, name, email
             """,
-            (event_id, data.name, data.email),
+            (event_id, user["id"], data.name, data.email),
         ).fetchone()
+        add_history(
+            conn,
+            "created",
+            actor_user_id=user["id"],
+            registration_id=registration["id"],
+            new_data=dict(registration),
+        )
     return registration
 
 @app.delete("/api/registrations/{registration_id}")
-def delete_registration(registration_id: int):
+def delete_registration(
+    registration_id: int,
+    user: dict = Depends(get_current_user),
+):
     with get_connection() as conn:
         registration = conn.execute(
             """
-            DELETE FROM registrations
-            WHERE id = %s
-            RETURNING id
+            UPDATE registrations
+            SET deleted_at = CURRENT_TIMESTAMP
+            WHERE id = %s AND user_id = %s AND deleted_at IS NULL
+            RETURNING id, event_id, user_id, name, email
             """,
-            (registration_id,),
+            (registration_id, user["id"]),
         ).fetchone()
-
-    if registration is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Nie znaleziono zapisu",
+        if registration is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Nie znaleziono zapisu",
+            )
+        add_history(
+            conn,
+            "deleted",
+            actor_user_id=user["id"],
+            registration_id=registration["id"],
+            old_data=dict(registration),
         )
-
     return {"message": "Zapis anulowany"}
 
 @app.get("/health")
 def health():
+    try:
+        with get_connection() as conn:
+            conn.execute("SET LOCAL statement_timeout = '1s'")
+            conn.execute("""
+                SELECT id, title, description, starts_at,
+                       location, address, city, capacity
+                FROM events
+                LIMIT 1
+            """).fetchone()
+
+            conn.execute("""
+                SELECT id, event_id, user_id, name, email, deleted_at
+                FROM registrations
+                LIMIT 1
+            """).fetchone()
+            
+            conn.execute("""
+                SELECT id, name, email, password_hash, created_at
+                FROM users
+                LIMIT 1
+            """).fetchone()
+            
+            conn.execute("""
+                SELECT id, registration_id, target_user_id, actor_user_id,
+                       action, changed_at, old_data, new_data
+                FROM history
+                LIMIT 1
+            """).fetchone()
+
+    except psycopg.Error:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "error"},
+        )
+
     return {"status": "ok"}
