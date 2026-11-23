@@ -8,15 +8,38 @@
   <body>
     <p><a href="index.html">Lista wydarzeń</a></p>
     <p><a href="login.html">Logowanie / konto</a></p>
-    <p><a href="history.html">Historia zgłoszenia</a></p>
+    <p><a href="history.html">Historia moich zgłoszeń</a></p>
 
     <h1>Moje zgłoszenia</h1>
     <p id="komunikat" role="status"></p>
+
+    <form id="edycja" hidden>
+      <h2 id="edycja-tytul">Edycja danych zgłoszenia</h2>
+      <p>
+        <label for="edycja-imie">Imię:</label>
+        <input id="edycja-imie" type="text" maxlength="100" required />
+      </p>
+      <p>
+        <label for="edycja-email">E-mail:</label>
+        <input id="edycja-email" type="email" maxlength="255" required />
+      </p>
+      <button id="edycja-zapisz" type="submit">Zapisz zmiany</button>
+      <button id="edycja-anuluj" type="button">Anuluj edycję</button>
+    </form>
+
     <ul id="lista"></ul>
 
     <script>
       const lista = document.getElementById("lista");
       const komunikat = document.getElementById("komunikat");
+      const edycja = document.getElementById("edycja");
+      const edycjaTytul = document.getElementById("edycja-tytul");
+      const edycjaImie = document.getElementById("edycja-imie");
+      const edycjaEmail = document.getElementById("edycja-email");
+      const edycjaZapisz = document.getElementById("edycja-zapisz");
+      const edycjaAnuluj = document.getElementById("edycja-anuluj");
+
+      let edytowaneId = null;
 
       function sprawdzLogowanie(response, token) {
         if (sessionStorage.getItem("access_token") !== token) {
@@ -26,11 +49,29 @@
         if (response.status === 401) {
           sessionStorage.removeItem("access_token");
           lista.textContent = "";
+          zakonczEdycje();
           komunikat.textContent = "Zaloguj się ponownie.";
           return false;
         }
 
         return true;
+      }
+
+      function rozpocznijEdycje(zapis) {
+        edytowaneId = zapis.id;
+        edycjaTytul.textContent =
+          `Edycja zgłoszenia #${zapis.id}: ${zapis.event_title}`;
+        edycjaImie.value = zapis.name;
+        edycjaEmail.value = zapis.email;
+        edycja.hidden = false;
+        komunikat.textContent = "";
+        edycjaImie.focus();
+      }
+
+      function zakonczEdycje() {
+        edytowaneId = null;
+        edycja.reset();
+        edycja.hidden = true;
       }
 
       async function pobierzZgloszenia() {
@@ -68,7 +109,7 @@
           }
 
           komunikat.textContent =
-            zapisy.length === 0 ? "Nie masz zgłoszeń." : "";
+            zapisy.length === 0 ? "Nie masz aktywnych zgłoszeń." : "";
 
           for (const zapis of zapisy) {
             const li = document.createElement("li");
@@ -83,6 +124,14 @@
             const historia = document.createElement("a");
             historia.href = `history.html?id=${zapis.id}`;
             historia.textContent = "Historia ";
+
+            const edytuj = document.createElement("button");
+            edytuj.type = "button";
+            edytuj.textContent = "Edytuj dane";
+            edytuj.addEventListener("click", () => {
+              rozpocznijEdycje(zapis);
+            });
+
             const przycisk = document.createElement("button");
             przycisk.type = "button";
             przycisk.textContent = "Anuluj zapis";
@@ -92,8 +141,8 @@
 
             li.appendChild(link);
             li.appendChild(historia);
+            li.appendChild(edytuj);
             li.appendChild(przycisk);
-            
             lista.appendChild(li);
           }
         } catch {
@@ -108,6 +157,7 @@
 
         if (!token) {
           lista.textContent = "";
+          zakonczEdycje();
           komunikat.textContent = "Zaloguj się ponownie.";
           return;
         }
@@ -139,6 +189,11 @@
           }
 
           li.remove();
+
+          if (edytowaneId === id) {
+            zakonczEdycje();
+          }
+
           komunikat.textContent = response.ok
             ? result.message
             : result.detail;
@@ -150,6 +205,58 @@
           przycisk.disabled = false;
         }
       }
+
+      edycjaAnuluj.addEventListener("click", zakonczEdycje);
+
+      edycja.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const token = sessionStorage.getItem("access_token");
+
+        if (!token) {
+          lista.textContent = "";
+          zakonczEdycje();
+          komunikat.textContent = "Zaloguj się ponownie.";
+          return;
+        }
+
+        edycjaZapisz.disabled = true;
+        komunikat.textContent = "Zapisywanie zmian...";
+
+        try {
+          const response = await fetch(
+            `http://localhost:8000/api/registrations/${edytowaneId}`,
+            {
+              method: "PUT",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({
+                name: edycjaImie.value,
+                email: edycjaEmail.value,
+              }),
+            }
+          );
+
+          if (!sprawdzLogowanie(response, token)) {
+            return;
+          }
+
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.detail || "Nie udało się zapisać zmian.");
+          }
+
+          zakonczEdycje();
+          await pobierzZgloszenia();
+          komunikat.textContent = "Zapisano zmiany danych zgłoszenia.";
+        } catch (error) {
+          komunikat.textContent = error.message;
+        } finally {
+          edycjaZapisz.disabled = false;
+        }
+      });
 
       window.addEventListener("pageshow", pobierzZgloszenia);
     </script>

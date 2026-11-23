@@ -76,7 +76,7 @@ async def validation_error_handler(request, exc):
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["GET", "POST", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Content-Type", "Authorization"],
 )
 
@@ -213,6 +213,25 @@ def get_my_registrations(user: dict = Depends(get_current_user)):
             (user["id"],),
         ).fetchall()
 
+@app.get("/api/registrations/history")
+def get_my_registrations_history(user: dict = Depends(get_current_user)):
+    with get_connection() as conn:
+        return conn.execute(
+            """
+            SELECT h.id, h.registration_id, e.title AS event_title,
+                   h.action, h.changed_at,
+                   h.actor_user_id, u.name AS actor_name,
+                   u.email AS actor_email, h.old_data, h.new_data
+            FROM history AS h
+            JOIN registrations AS r ON r.id = h.registration_id
+            JOIN events AS e ON e.id = r.event_id
+            LEFT JOIN users AS u ON u.id = h.actor_user_id
+            WHERE r.user_id = %s
+            ORDER BY h.changed_at DESC, h.id DESC
+            """,
+            (user["id"],),
+        ).fetchall()
+    
 @app.get("/api/registrations/{registration_id}/history")
 def get_registration_history(
     registration_id: int,
@@ -230,10 +249,13 @@ def get_registration_history(
             )
         return conn.execute(
             """
-            SELECT h.id, h.registration_id, h.action, h.changed_at,
+            SELECT h.id, h.registration_id, e.title AS event_title,
+                   h.action, h.changed_at,
                    h.actor_user_id, u.name AS actor_name,
                    u.email AS actor_email, h.old_data, h.new_data
             FROM history AS h
+            JOIN registrations AS r ON r.id = h.registration_id
+            JOIN events AS e ON e.id = r.event_id
             LEFT JOIN users AS u ON u.id = h.actor_user_id
             WHERE h.registration_id = %s
             ORDER BY h.changed_at, h.id
@@ -310,6 +332,47 @@ def create_registration(
             new_data=dict(registration),
         )
     return registration
+
+@app.put("/api/registrations/{registration_id}")
+def update_registration(
+    registration_id: int,
+    data: RegistrationCreate,
+    user: dict = Depends(get_current_user),
+):
+    with get_connection() as conn:
+        old_registration = conn.execute(
+            """
+            SELECT id, event_id, user_id, name, email
+            FROM registrations
+            WHERE id = %s AND user_id = %s AND deleted_at IS NULL
+            FOR UPDATE
+            """,
+            (registration_id, user["id"]),
+        ).fetchone()
+        if old_registration is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Nie znaleziono zapisu",
+            )
+        registration = conn.execute(
+            """
+            UPDATE registrations
+            SET name = %s, email = %s
+            WHERE id = %s
+            RETURNING id, event_id, user_id, name, email
+            """,
+            (data.name, data.email, registration_id),
+        ).fetchone()
+        add_history(
+            conn,
+            "updated",
+            actor_user_id=user["id"],
+            registration_id=registration["id"],
+            old_data=dict(old_registration),
+            new_data=dict(registration),
+        )
+    return registration
+
 
 @app.delete("/api/registrations/{registration_id}")
 def delete_registration(

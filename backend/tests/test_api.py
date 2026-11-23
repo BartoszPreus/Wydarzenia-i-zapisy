@@ -383,3 +383,132 @@ def test_zalozenie_konta_zapisuje_historie():
     assert len(wpisy) == 1
     assert wpisy[0]["action"] == "created"
     assert wpisy[0]["actor_user_id"] == user["id"]
+
+
+    
+
+# ---------- GET /api/registrations/history ----------
+
+def test_historia_konta_200_zawiera_anulowane():
+    _, headers = nowy_uzytkownik()
+    pierwszy = utworz_zapis(headers, event_id=1)
+    drugi = utworz_zapis(headers, event_id=2)
+    client.delete(f"/api/registrations/{pierwszy['id']}", headers=headers)
+
+    response = client.get("/api/registrations/history", headers=headers)
+    assert response.status_code == 200
+    wpisy = response.json()
+
+    assert {(w["registration_id"], w["action"]) for w in wpisy} == {
+        (pierwszy["id"], "created"),
+        (pierwszy["id"], "deleted"),
+        (drugi["id"], "created"),
+    }
+    for wpis in wpisy:
+        assert wpis["event_title"]
+        assert wpis["changed_at"]
+
+
+def test_historia_konta_nie_pokazuje_cudzych_zgloszen():
+    _, headers_innego = nowy_uzytkownik()
+    utworz_zapis(headers_innego)
+    _, headers = nowy_uzytkownik()
+    response = client.get("/api/registrations/history", headers=headers)
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_historia_konta_bez_tokena_401():
+    response = client.get("/api/registrations/history")
+    assert response.status_code == 401
+
+
+
+# ---------- PUT /api/registrations/{id} ----------
+
+def test_edycja_zapisu_200_i_wpis_historii():
+    user, headers = nowy_uzytkownik()
+    zapis = utworz_zapis(headers)
+
+    response = client.put(
+        f"/api/registrations/{zapis['id']}",
+        json={"name": "Nowe Imie", "email": "nowy@example.com"},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["name"] == "Nowe Imie"
+    assert response.json()["email"] == "nowy@example.com"
+
+    historia = client.get(
+        f"/api/registrations/{zapis['id']}/history",
+        headers=headers,
+    ).json()
+    assert [wpis["action"] for wpis in historia] == ["created", "updated"]
+    assert historia[1]["actor_user_id"] == user["id"]
+    assert historia[1]["old_data"]["name"] == "Tester"
+    assert historia[1]["new_data"]["name"] == "Nowe Imie"
+
+
+def test_edycja_zle_dane_400():
+    _, headers = nowy_uzytkownik()
+    zapis = utworz_zapis(headers)
+    response = client.put(
+        f"/api/registrations/{zapis['id']}",
+        json={"name": "", "email": "zly-email"},
+        headers=headers,
+    )
+    assert response.status_code == 400
+
+
+def test_edycja_zle_id_400():
+    _, headers = nowy_uzytkownik()
+    response = client.put(
+        "/api/registrations/abc",
+        json={"name": "Tester", "email": "tester@example.com"},
+        headers=headers,
+    )
+    assert response.status_code == 400
+
+
+def test_edycja_bez_tokena_401():
+    _, headers = nowy_uzytkownik()
+    zapis = utworz_zapis(headers)
+    response = client.put(
+        f"/api/registrations/{zapis['id']}",
+        json={"name": "Tester", "email": "tester@example.com"},
+    )
+    assert response.status_code == 401
+
+
+def test_edycja_nieistniejacego_404():
+    _, headers = nowy_uzytkownik()
+    response = client.put(
+        "/api/registrations/999999",
+        json={"name": "Tester", "email": "tester@example.com"},
+        headers=headers,
+    )
+    assert response.status_code == 404
+
+
+def test_edycja_cudzego_zapisu_404():
+    _, headers_wlasciciela = nowy_uzytkownik()
+    _, headers_innego = nowy_uzytkownik()
+    zapis = utworz_zapis(headers_wlasciciela)
+    response = client.put(
+        f"/api/registrations/{zapis['id']}",
+        json={"name": "Hacker", "email": "hacker@example.com"},
+        headers=headers_innego,
+    )
+    assert response.status_code == 404
+
+
+def test_edycja_anulowanego_zapisu_404():
+    _, headers = nowy_uzytkownik()
+    zapis = utworz_zapis(headers)
+    client.delete(f"/api/registrations/{zapis['id']}", headers=headers)
+    response = client.put(
+        f"/api/registrations/{zapis['id']}",
+        json={"name": "Tester", "email": "tester@example.com"},
+        headers=headers,
+    )
+    assert response.status_code == 404
