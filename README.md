@@ -92,7 +92,7 @@ Przy uruchomionym projekcie (`docker compose up -d --build`) wszystkie testy uru
 docker compose exec backend python -m pytest -v
 ```
 
-Testy obejmują każdy endpoint, każdy przypadek błędu (`400`, `401`, `404`, `409`, `503`) oraz zmianę od klienta: wpisy historii (kto i kiedy dodał lub usunął rekord) i archiwizację anulowanego zgłoszenia. Każdy test zakłada własne konto z losowym adresem email, więc testy można uruchamiać wielokrotnie. Testy zostawiają w bazie konta testowe `test-...@example.com`.
+Testy obejmują każdy endpoint, każdy przypadek błędu (`400`, `401`, `404`, `409`, `503`) oraz zmianę od klienta: wpisy historii (kto i kiedy dodał, zmienił lub usunął rekord) i archiwizację anulowanego zgłoszenia. Każdy test zakłada własne konto z losowym adresem email, więc testy można uruchamiać wielokrotnie. Testy zostawiają w bazie konta testowe `test-...@example.com`.
 
 ## API
 
@@ -106,7 +106,9 @@ Backend jest dostępny pod adresem `http://localhost:8000`. Dane żądań i odpo
 | POST | `/api/auth/login` | Logowanie i uzyskanie tokena | `200` | nie |
 | GET | `/api/auth/me` | Pobranie danych zalogowanego użytkownika | `200` | tak |
 | GET | `/api/registrations` | Pobranie własnych aktywnych zgłoszeń | `200` | tak |
+| GET | `/api/registrations/history` | Historia zmian wszystkich własnych zgłoszeń (również anulowanych) | `200` | tak |
 | POST | `/api/events/{event_id}/registrations` | Utworzenie zapisu na wydarzenie | `201` | tak |
+| PUT | `/api/registrations/{registration_id}` | Edycja imienia i emaila w zgłoszeniu | `200` | tak |
 | DELETE | `/api/registrations/{registration_id}` | Anulowanie zapisu (przeniesienie do archiwum) | `200` | tak |
 | GET | `/api/registrations/{registration_id}/history` | Historia zmian zgłoszenia | `200` | tak |
 | GET | `/health` | Sprawdzenie połączenia z bazą i odczytu tabel | `200` | nie |
@@ -274,9 +276,31 @@ Zwraca `200` i tablicę wpisów historii zgłoszenia (również zarchiwizowanego
 ]
 ```
 
-Pola: `action` (co się stało), `changed_at` (kiedy), `actor_user_id`, `actor_name`, `actor_email` (kto), `old_data` i `new_data` (dane rekordu przed i po zmianie).
+Pola: `action` (co się stało: `created`, `updated` lub `deleted`), `changed_at` (kiedy), `actor_user_id`, `actor_name`, `actor_email` (kto), `event_title` (tytuł wydarzenia), `old_data` i `new_data` (dane rekordu przed i po zmianie).
 
-Historię może zobaczyć tylko właściciel zgłoszenia. Dla zgłoszenia nieistniejącego lub należącego do innego konta API zwraca `404` z komunikatem `Nie znaleziono zapisu`.
+
+### Historia wszystkich własnych zgłoszeń
+
+`GET /api/registrations/history`
+
+Zwraca `200` i tablicę wpisów historii wszystkich zgłoszeń zalogowanego użytkownika, również anulowanych, od najnowszego. Wpisy mają te same pola co historia pojedynczego zgłoszenia. Wpisy dotyczące zgłoszeń innych kont nie są zwracane. Jeśli użytkownik nie ma zgłoszeń, odpowiedzią jest `[]`.
+
+### Edycja danych zgłoszenia
+
+`PUT /api/registrations/{registration_id}`
+
+Przyjmuje ten sam JSON i te same zasady walidacji co tworzenie zapisu:
+
+```json
+{
+  "name": "Anna Kowalska",
+  "email": "anna.kowalska@example.com"
+}
+```
+
+Poprawna edycja zwraca `200` i zaktualizowany rekord (`id`, `event_id`, `user_id`, `name`, `email`) oraz zapisuje w historii wpis `updated` z danymi przed i po zmianie.
+
+Edytować można wyłącznie własne, aktywne zgłoszenie. Błędy: `400` przy błędnych danych, `404` gdy zapis nie istnieje, należy do innego konta lub został anulowany.
 
 ### Sprawdzenie gotowości backendu
 
@@ -318,8 +342,8 @@ Aplikacja udostępnia sześć widoków:
 - `events.html?id=1`: szczegóły wydarzenia, formularz zapisu i anulowanie zapisu.
 - `register.html`: zakładanie konta (z powtórzeniem hasła). Po założeniu konta użytkownik jest przenoszony na stronę logowania i musi się zalogować.
 - `login.html`: logowanie, sprawdzenie zalogowanego konta i wylogowanie.
-- `registrations.html`: lista własnych zgłoszeń z możliwością anulowania i linkiem do historii.
-- `history.html?id=1`: historia zmian zgłoszenia (kto, kiedy i jaką operację wykonał). Numer zgłoszenia można wpisać ręcznie, co pozwala zobaczyć historię także zgłoszeń anulowanych.
+- `registrations.html`: lista własnych aktywnych zgłoszeń z możliwością edycji danych (imię, email), anulowania i linkiem do historii zgłoszenia.
+- `history.html`: historia wszystkich zgłoszeń zalogowanego konta, także anulowanych (kiedy, wydarzenie, operacja, kto, dane przed i po). Wersja `history.html?id=1` pokazuje historię jednego zgłoszenia.
 
 Frontend komunikuje się wyłącznie z API backendu. Token JWT jest przechowywany w `sessionStorage` danej karty przeglądarki; hasło nie jest nigdzie zapisywane. Wylogowanie usuwa token z tej karty.
 
@@ -336,8 +360,8 @@ Frontend komunikuje się wyłącznie z API backendu. Token JWT jest przechowywan
 2. `docker compose exec backend python -m pytest -v`: wszystkie testy przechodzą.
 3. Na http://localhost:8080/register.html założyć konto, a po przeniesieniu na stronę logowania zalogować się.
 4. Przejść z listy do szczegółów wydarzenia i zapisać się.
-5. W „Moje zgłoszenia” otworzyć historię zgłoszenia (wpis „dodanie”), wrócić i anulować zgłoszenie.
-6. W „Historia zgłoszenia” wpisać numer anulowanego zgłoszenia: widoczne są wpisy „dodanie” i „usunięcie (archiwum)” z autorem i czasem.
+5. W „Moje zgłoszenia” edytować dane zgłoszenia, a następnie je anulować.
+6. W „Historia moich zgłoszeń” widoczne są wpisy „zapis na wydarzenie”, „edycja danych” i „anulowanie (archiwum)” z autorem, czasem oraz danymi przed i po zmianie.
 7. `docker compose down` i ponowne `docker compose up -d`: dane i historia są zachowane.
 
 ## Wykorzystanie AI
