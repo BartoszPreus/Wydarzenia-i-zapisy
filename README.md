@@ -11,6 +11,7 @@ Projekt ma domyślną konfigurację w `compose.yaml` i można go uruchomić bez 
 | `POSTGRES_DB` | `wydarzenia` |
 | `POSTGRES_USER` | `wydarzenia` |
 | `POSTGRES_PASSWORD` | `12345` |
+| `JWT_SECRET` | Losowy klucz generowany przy starcie backendu |
 
 Aby użyć własnej konfiguracji, przed pierwszym uruchomieniem opcjonalnie skopiuj plik przykładowy:
 
@@ -42,7 +43,7 @@ Adresy:
 Backend jest dostępny pod adresem `http://localhost:8000`.
 Dane żądań i odpowiedzi API mają format JSON.
 
-Aplikacja udostępnia sześć własnych endpointów:
+Aplikacja udostępnia osiem własnych endpointów:
 
 | Metoda | Ścieżka | Działanie | Kod sukcesu |
 |---|---|---|---|
@@ -52,6 +53,8 @@ Aplikacja udostępnia sześć własnych endpointów:
 | DELETE | `/api/registrations/{registration_id}` | Anulowanie zapisu | `200` |
 | GET | `/health` | Sprawdzenie połączenia z bazą i odczytu tabel | `200` |
 | POST | `/api/auth/register` | Utworzenie konta użytkownika | `201` |
+| POST | `/api/auth/login` | Logowanie i uzyskanie tokena | `200` |
+| GET | `/api/auth/me` | Pobranie danych zalogowanego użytkownika | `200` |
 
 `GET /api/events` zwraca tablicę obiektów. Jeśli nie ma wydarzeń, zwraca pustą tablicę `[]`.
 
@@ -101,6 +104,44 @@ Błędy:
 - `409` — konto z takim adresem email już istnieje.
 
 Odpowiedź nie zawiera hasła ani jego hasha. Utworzenie konta nie oznacza zalogowania.
+
+### Logowanie
+
+`POST /api/auth/login`
+
+Żądanie przyjmuje JSON:
+
+```json
+{
+  "email": "bartek.demo@example.com",
+  "password": "StudenckieHaslo123!"
+}
+```
+
+Poprawne logowanie zwraca `200` oraz pola `access_token` i `token_type`.
+Token JWT jest ważny przez 30 minut.
+
+Błędy:
+
+- `400` — niepoprawna struktura danych lub format emaila.
+- `401` — nieprawidłowy email lub hasło.
+
+### Dane zalogowanego użytkownika
+
+`GET /api/auth/me`
+
+Żądanie wymaga nagłówka:
+
+```http
+Authorization: Bearer TOKEN
+```
+
+Poprawny token daje `200` i obiekt z polami `id`, `name`, `email`.
+Brak tokena, token niepoprawny, wygasły lub wskazujący nieistniejące konto daje `401`.
+
+Klucz podpisujący można ustawić przez zmienną `JWT_SECRET`. Domyślnie jest losowany przy starcie backendu, więc restart backendu wymaga ponownego logowania.
+
+
 
 ### Zapisywanie uczestnika
 
@@ -171,9 +212,9 @@ Jeżeli zapis nie istnieje, API zwraca kod `404`:
 
 `GET /health`
 
-Endpoint sprawdza połączenie z PostgreSQL oraz możliwość odczytu wymaganych kolumn tabel `events` i `registrations`.
+Endpoint sprawdza połączenie z PostgreSQL oraz możliwość odczytu wymaganych kolumn tabel `events`, `registrations` i `users`.
 
-- `200` i `{"status":"ok"}` — oba odczyty zakończyły się poprawnie.
+- `200` i `{"status":"ok"}` — wszystkie odczyty zakończyły się poprawnie.
 - `503` i `{"status":"error"}` — wystąpił problem z połączeniem, odczytem lub przekroczeniem czasu zapytania.
 
 Pusta tabela nie oznacza awarii. Sprawdzenie nie wykonuje zapisu ani usuwania danych.
@@ -189,7 +230,7 @@ Przy inicjalizacji pustej bazy wykonywane są kolejno:
 
 Dla istniejącego wolumenu nowy skrypt należy wykonać jednorazowo przez `psql`. Nie usuwa on dotychczasowych danych.
 
-Dotychczasowe zgłoszenia pozostają bez przypisanego konta. Konta można tworzyć przez `POST /api/auth/register`. Obsługa logowania i ochrona zgłoszeń zostaną dodane w kolejnych krokach.
+Dotychczasowe zgłoszenia pozostają bez przypisanego konta. Konta można tworzyć przez `POST /api/auth/register`. Logowanie jest dostępne przez `POST /api/auth/login`, a dane zalogowanego konta przez `GET /api/auth/me`. Powiązanie operacji na zgłoszeniach z zalogowanym użytkownikiem zostanie dodane w kolejnym kroku.
 Zatrzymanie projektu z zachowaniem danych:
 
 ```powershell

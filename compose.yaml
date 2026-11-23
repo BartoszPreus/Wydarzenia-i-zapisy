@@ -23,6 +23,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-wydarzenia}
       POSTGRES_USER: ${POSTGRES_USER:-wydarzenia}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-12345}
+      JWT_SECRET: ${JWT_SECRET:-}
     ports:
       - "8000:8000"
     networks:

@@ -2,12 +2,17 @@ import os
 
 import psycopg
 from psycopg.rows import dict_row
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pwdlib import PasswordHash
+import secrets
+from datetime import datetime, timedelta, timezone
+import jwt
+from jwt.exceptions import InvalidTokenError
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 class RegistrationCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -37,9 +42,25 @@ class UserCreate(BaseModel):
             return value.strip().lower()
         return value
 
+class UserLogin(BaseModel):
+    email: str = Field(
+        max_length=255,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+    )
+    password: str = Field(min_length=1, max_length=128)
 
+    @field_validator("email", mode="before")
+    @classmethod
+    def clean_email(cls, value):
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+    
 password_hasher = PasswordHash.recommended()
 
+JWT_SECRET = os.environ.get("JWT_SECRET") or secrets.token_urlsafe(32)
+bearer_scheme = HTTPBearer(auto_error=False)
+dummy_password_hash = password_hasher.hash(secrets.token_urlsafe(32))
 
 app = FastAPI()
 
@@ -55,7 +76,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
@@ -68,6 +89,37 @@ def get_connection():
         connect_timeout=2,
         row_factory=dict_row
     )
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+):
+    auth_error = HTTPException(
+        status_code=401,
+        detail="Brak lub nieprawidłowy token",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+    if credentials is None:
+        raise auth_error
+    try:
+        payload = jwt.decode(
+            credentials.credentials,
+            JWT_SECRET,
+            algorithms=["HS256"],
+            options={"require": ["exp", "sub"]},
+        )
+        user_id = int(payload["sub"])
+    except (InvalidTokenError, ValueError, TypeError):
+        raise auth_error
+    with get_connection() as conn:
+        user = conn.execute(
+            "SELECT id, name, email FROM users WHERE id = %s",
+            (user_id,),
+        ).fetchone()
+    if user is None:
+        raise auth_error
+    return user
 
 @app.post("/api/auth/register", status_code=201)
 def register_user(data: UserCreate):
@@ -87,6 +139,38 @@ def register_user(data: UserCreate):
                 status_code=409,
                 detail="Konto z takim adresem email już istnieje",
             )
+    return user
+
+@app.post("/api/auth/login")
+def login_user(data: UserLogin):
+    with get_connection() as conn:
+        user = conn.execute(
+            "SELECT id, password_hash FROM users WHERE email = %s",
+            (data.email,),
+        ).fetchone()
+    stored_hash = (
+        user["password_hash"] if user is not None else dummy_password_hash
+    )
+    password_valid = password_hasher.verify(data.password, stored_hash)
+    if user is None or not password_valid:
+        raise HTTPException(
+            status_code=401,
+            detail="Nieprawidłowy email lub hasło",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    token = jwt.encode(
+        {
+            "sub": str(user["id"]),
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=30),
+        },
+        JWT_SECRET,
+        algorithm="HS256",
+    )
+    return {"access_token": token, "token_type": "bearer"}
+
+
+@app.get("/api/auth/me")
+def get_me(user: dict = Depends(get_current_user)):
     return user
 
 
