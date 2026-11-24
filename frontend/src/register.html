@@ -4,21 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Rejestracja</title>
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <a href="index.html">Wróć do listy wydarzeń</a>
-    <p><a href="login.html">Masz już konto? Zaloguj się</a></p>
+    <nav id="menu"></nav>
 
     <h1>Załóż konto</h1>
     <p id="komunikat" role="status"></p>
 
-    <form id="rejestracja">
+    <p id="juz-zalogowany" hidden>
+      Jesteś już zalogowany. <a href="index.html">Przejdź do listy wydarzeń</a>
+    </p>
+
+    <form id="rejestracja" hidden>
       <p>
         <label for="nowe-imie">Imię:</label>
         <input id="nowe-imie" type="text" maxlength="100" required />
       </p>
       <p>
-        <label for="nowy-email">Email:</label>
+        <label for="nowy-email">E-mail:</label>
         <input id="nowy-email" type="email" maxlength="255"
                autocomplete="username" required />
       </p>
@@ -33,12 +37,20 @@
                autocomplete="new-password" required />
       </p>
       <button id="zaloz" type="submit">Załóż konto</button>
+      <p>Masz już konto? <a href="login.html">Zaloguj się</a></p>
     </form>
 
+    <script src="app.js"></script>
     <script>
       const rejestracja = document.getElementById("rejestracja");
       const zaloz = document.getElementById("zaloz");
       const komunikat = document.getElementById("komunikat");
+
+      if (czyZalogowany()) {
+        document.getElementById("juz-zalogowany").hidden = false;
+      } else {
+        rejestracja.hidden = false;
+      }
 
       rejestracja.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -50,26 +62,15 @@
         }
 
         zaloz.disabled = true;
-        komunikat.textContent = "Zakładanie konta...";
+        komunikat.textContent = "";
 
         try {
-          const response = await fetch("http://localhost:8000/api/auth/register", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              name: document.getElementById("nowe-imie").value,
-              email: document.getElementById("nowy-email").value,
-              password: haslo,
-            }),
+          const wynik = await api("/api/auth/register", "POST", {
+            name: document.getElementById("nowe-imie").value,
+            email: document.getElementById("nowy-email").value,
+            password: haslo,
           });
-          const result = await response.json();
-
-          if (!response.ok) {
-            throw new Error(result.detail || "Nie udało się założyć konta.");
-          }
-
-          sessionStorage.removeItem("access_token");
-          sessionStorage.setItem("nowe_konto", result.email);
+          sessionStorage.setItem("nowe_konto", wynik.email);
           window.location.href = "login.html";
         } catch (error) {
           komunikat.textContent = error.message;

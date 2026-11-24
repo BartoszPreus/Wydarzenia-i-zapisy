@@ -3,20 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Historia moich zgłoszeń</title>
+    <title>Historia zmian</title>
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <p><a href="index.html">Lista wydarzeń</a></p>
-    <p><a href="registrations.html">Moje zgłoszenia</a></p>
-    <p><a href="login.html">Logowanie / konto</a></p>
+    <nav id="menu"></nav>
 
-    <h1 id="naglowek">Historia moich zgłoszeń</h1>
+    <h1 id="naglowek">Historia zmian moich zgłoszeń</h1>
     <p id="wszystkie" hidden>
-      <a href="history.html">Pokaż historię wszystkich moich zgłoszeń</a>
+      <a href="history.html">← Pokaż historię wszystkich moich zgłoszeń</a>
     </p>
     <p id="komunikat" role="status"></p>
 
-    <table id="tabela" border="1" hidden>
+    <p id="niezalogowany" hidden>
+      Zaloguj się, aby zobaczyć historię swoich zgłoszeń.
+      <button id="przejdz-logowanie" type="button">Zaloguj się</button>
+    </p>
+
+    <table id="tabela" hidden>
       <thead>
         <tr>
           <th>Kiedy</th>
@@ -31,6 +35,7 @@
       <tbody id="wiersze"></tbody>
     </table>
 
+    <script src="app.js"></script>
     <script>
       const komunikat = document.getElementById("komunikat");
       const tabela = document.getElementById("tabela");
@@ -48,42 +53,22 @@
       }
 
       async function pobierzHistorie() {
-        let adres = "http://localhost:8000/api/registrations/history";
+        let adres = "/api/registrations/history";
 
         if (idZgloszenia) {
-          adres =
-            `http://localhost:8000/api/registrations/${encodeURIComponent(idZgloszenia)}/history`;
+          adres = `/api/registrations/${encodeURIComponent(idZgloszenia)}/history`;
           document.getElementById("naglowek").textContent =
             `Historia zgłoszenia nr ${idZgloszenia}`;
           document.getElementById("wszystkie").hidden = false;
         }
 
-        const token = sessionStorage.getItem("access_token");
-
-        if (!token) {
-          komunikat.textContent = "Zaloguj się, aby zobaczyć historię swoich zgłoszeń.";
+        if (!czyZalogowany()) {
+          document.getElementById("niezalogowany").hidden = false;
           return;
         }
 
-        komunikat.textContent = "Ładowanie historii...";
-
         try {
-          const response = await fetch(adres, {
-            headers: { Authorization: `Bearer ${token}` },
-            cache: "no-store",
-          });
-
-          if (response.status === 401) {
-            sessionStorage.removeItem("access_token");
-            komunikat.textContent = "Zaloguj się ponownie.";
-            return;
-          }
-
-          const wpisy = await response.json();
-
-          if (!response.ok) {
-            throw new Error(wpisy.detail || "Nie udało się pobrać historii.");
-          }
+          const wpisy = await api(adres);
 
           for (const wpis of wpisy) {
             const tr = document.createElement("tr");
@@ -92,9 +77,7 @@
               wpis.event_title,
               `#${wpis.registration_id}`,
               nazwyOperacji[wpis.action] || wpis.action,
-              wpis.actor_name
-                ? `${wpis.actor_name} (${wpis.actor_email})`
-                : "nieznany",
+              `${wpis.actor_name} (${wpis.actor_email})`,
               opisDanych(wpis.old_data),
               opisDanych(wpis.new_data),
             ];
@@ -104,7 +87,6 @@
               td.textContent = tekst;
               tr.appendChild(td);
             }
-
             wiersze.appendChild(tr);
           }
 
@@ -113,8 +95,15 @@
           tabela.hidden = wpisy.length === 0;
         } catch (error) {
           komunikat.textContent = error.message;
+          if (!czyZalogowany()) {
+            document.getElementById("niezalogowany").hidden = false;
+          }
         }
       }
+
+      document.getElementById("przejdz-logowanie").addEventListener("click", () => {
+        przejdzZPowrotem("login.html");
+      });
 
       pobierzHistorie();
     </script>

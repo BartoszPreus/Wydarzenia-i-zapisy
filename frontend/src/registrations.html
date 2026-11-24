@@ -4,14 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Moje zgłoszenia</title>
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <p><a href="index.html">Lista wydarzeń</a></p>
-    <p><a href="login.html">Logowanie / konto</a></p>
-    <p><a href="history.html">Historia moich zgłoszeń</a></p>
+    <nav id="menu"></nav>
 
     <h1>Moje zgłoszenia</h1>
     <p id="komunikat" role="status"></p>
+
+    <p id="niezalogowany" hidden>
+      Zaloguj się, aby zobaczyć swoje zgłoszenia.
+      <button id="przejdz-logowanie" type="button">Zaloguj się</button>
+    </p>
 
     <form id="edycja" hidden>
       <h2 id="edycja-tytul">Edycja danych zgłoszenia</h2>
@@ -29,37 +33,21 @@
 
     <ul id="lista"></ul>
 
+    <script src="app.js"></script>
     <script>
       const lista = document.getElementById("lista");
       const komunikat = document.getElementById("komunikat");
+      const niezalogowany = document.getElementById("niezalogowany");
       const edycja = document.getElementById("edycja");
-      const edycjaTytul = document.getElementById("edycja-tytul");
       const edycjaImie = document.getElementById("edycja-imie");
       const edycjaEmail = document.getElementById("edycja-email");
       const edycjaZapisz = document.getElementById("edycja-zapisz");
-      const edycjaAnuluj = document.getElementById("edycja-anuluj");
 
       let edytowaneId = null;
 
-      function sprawdzLogowanie(response, token) {
-        if (sessionStorage.getItem("access_token") !== token) {
-          return false;
-        }
-
-        if (response.status === 401) {
-          sessionStorage.removeItem("access_token");
-          lista.textContent = "";
-          zakonczEdycje();
-          komunikat.textContent = "Zaloguj się ponownie.";
-          return false;
-        }
-
-        return true;
-      }
-
       function rozpocznijEdycje(zapis) {
         edytowaneId = zapis.id;
-        edycjaTytul.textContent =
+        document.getElementById("edycja-tytul").textContent =
           `Edycja zgłoszenia #${zapis.id}: ${zapis.event_title}`;
         edycjaImie.value = zapis.name;
         edycjaEmail.value = zapis.email;
@@ -74,188 +62,105 @@
         edycja.hidden = true;
       }
 
+      function pokazNiezalogowany() {
+        lista.textContent = "";
+        zakonczEdycje();
+        niezalogowany.hidden = false;
+      }
+
       async function pobierzZgloszenia() {
         lista.textContent = "";
-        const token = sessionStorage.getItem("access_token");
 
-        if (!token) {
-          komunikat.textContent = "Zaloguj się, aby zobaczyć swoje zgłoszenia.";
+        if (!czyZalogowany()) {
+          pokazNiezalogowany();
           return;
         }
 
-        komunikat.textContent = "Ładowanie zgłoszeń...";
-
         try {
-          const response = await fetch(
-            "http://localhost:8000/api/registrations",
-            {
-              headers: { Authorization: `Bearer ${token}` },
-              cache: "no-store",
-            }
-          );
-
-          if (!sprawdzLogowanie(response, token)) {
-            return;
-          }
-
-          if (!response.ok) {
-            throw new Error("Nie udało się pobrać zgłoszeń.");
-          }
-
-          const zapisy = await response.json();
-
-          if (!sprawdzLogowanie(response, token)) {
-            return;
-          }
-
+          const zapisy = await api("/api/registrations");
           komunikat.textContent =
             zapisy.length === 0 ? "Nie masz aktywnych zgłoszeń." : "";
 
           for (const zapis of zapisy) {
             const li = document.createElement("li");
             li.textContent =
-              `#${zapis.id}: ${zapis.event_title} — ` +
-              `${zapis.name} (${zapis.email}) `;
+              `#${zapis.id}: ${zapis.event_title} — ${zapis.name} (${zapis.email}) `;
 
-            const link = document.createElement("a");
-            link.href = `events.html?id=${zapis.event_id}`;
-            link.textContent = "Szczegóły wydarzenia ";
+            const szczegoly = document.createElement("a");
+            szczegoly.href = `events.html?id=${zapis.event_id}`;
+            szczegoly.textContent = "Szczegóły wydarzenia";
 
             const historia = document.createElement("a");
             historia.href = `history.html?id=${zapis.id}`;
-            historia.textContent = "Historia ";
+            historia.textContent = "Historia";
 
             const edytuj = document.createElement("button");
             edytuj.type = "button";
             edytuj.textContent = "Edytuj dane";
-            edytuj.addEventListener("click", () => {
-              rozpocznijEdycje(zapis);
-            });
+            edytuj.addEventListener("click", () => rozpocznijEdycje(zapis));
 
-            const przycisk = document.createElement("button");
-            przycisk.type = "button";
-            przycisk.textContent = "Anuluj zapis";
-            przycisk.addEventListener("click", () => {
-              anulujZgloszenie(zapis.id, li, przycisk);
-            });
+            const anuluj = document.createElement("button");
+            anuluj.type = "button";
+            anuluj.textContent = "Anuluj zapis";
+            anuluj.addEventListener("click", () => anulujZgloszenie(zapis, anuluj));
 
-            li.appendChild(link);
-            li.appendChild(historia);
-            li.appendChild(edytuj);
-            li.appendChild(przycisk);
+            li.append(szczegoly, " ", historia, " ", edytuj, " ", anuluj);
             lista.appendChild(li);
           }
-        } catch {
-          if (sessionStorage.getItem("access_token") === token) {
-            komunikat.textContent = "Nie udało się pobrać zgłoszeń.";
+        } catch (error) {
+          komunikat.textContent = error.message;
+          if (!czyZalogowany()) {
+            pokazNiezalogowany();
           }
         }
       }
 
-      async function anulujZgloszenie(id, li, przycisk) {
-        const token = sessionStorage.getItem("access_token");
-
-        if (!token) {
-          lista.textContent = "";
-          zakonczEdycje();
-          komunikat.textContent = "Zaloguj się ponownie.";
+      async function anulujZgloszenie(zapis, przycisk) {
+        if (!confirm(`Czy na pewno chcesz anulować zapis na „${zapis.event_title}”?`)) {
           return;
         }
 
         przycisk.disabled = true;
-        komunikat.textContent = "Anulowanie...";
 
         try {
-          const response = await fetch(
-            `http://localhost:8000/api/registrations/${id}`,
-            {
-              method: "DELETE",
-              headers: { Authorization: `Bearer ${token}` },
-            }
-          );
-
-          if (!sprawdzLogowanie(response, token)) {
-            return;
-          }
-
-          if (!response.ok && response.status !== 404) {
-            throw new Error("Nie udało się anulować zapisu.");
-          }
-
-          const result = await response.json();
-
-          if (!sprawdzLogowanie(response, token)) {
-            return;
-          }
-
-          li.remove();
-
-          if (edytowaneId === id) {
+          await api(`/api/registrations/${zapis.id}`, "DELETE");
+          if (edytowaneId === zapis.id) {
             zakonczEdycje();
           }
-
-          komunikat.textContent = response.ok
-            ? result.message
-            : result.detail;
-        } catch {
-          if (sessionStorage.getItem("access_token") === token) {
-            komunikat.textContent = "Nie udało się anulować zapisu.";
-          }
-        } finally {
-          przycisk.disabled = false;
+          pokazPowiadomienie("Zapis anulowany.");
+        } catch (error) {
+          komunikat.textContent = error.message;
         }
-      }
 
-      edycjaAnuluj.addEventListener("click", zakonczEdycje);
+        await pobierzZgloszenia();
+      }
 
       edycja.addEventListener("submit", async (event) => {
         event.preventDefault();
-        const token = sessionStorage.getItem("access_token");
-
-        if (!token) {
-          lista.textContent = "";
-          zakonczEdycje();
-          komunikat.textContent = "Zaloguj się ponownie.";
-          return;
-        }
-
         edycjaZapisz.disabled = true;
-        komunikat.textContent = "Zapisywanie zmian...";
 
         try {
-          const response = await fetch(
-            `http://localhost:8000/api/registrations/${edytowaneId}`,
-            {
-              method: "PUT",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify({
-                name: edycjaImie.value,
-                email: edycjaEmail.value,
-              }),
-            }
-          );
-
-          if (!sprawdzLogowanie(response, token)) {
-            return;
-          }
-
-          const result = await response.json();
-
-          if (!response.ok) {
-            throw new Error(result.detail || "Nie udało się zapisać zmian.");
-          }
-
+          await api(`/api/registrations/${edytowaneId}`, "PUT", {
+            name: edycjaImie.value,
+            email: edycjaEmail.value,
+          });
           zakonczEdycje();
+          pokazPowiadomienie("Zapisano zmiany danych zgłoszenia.");
           await pobierzZgloszenia();
-          komunikat.textContent = "Zapisano zmiany danych zgłoszenia.";
         } catch (error) {
           komunikat.textContent = error.message;
+          if (!czyZalogowany()) {
+            pokazNiezalogowany();
+          }
         } finally {
           edycjaZapisz.disabled = false;
         }
+      });
+
+      document.getElementById("edycja-anuluj").addEventListener("click", zakonczEdycje);
+
+      document.getElementById("przejdz-logowanie").addEventListener("click", () => {
+        przejdzZPowrotem("login.html");
       });
 
       window.addEventListener("pageshow", pobierzZgloszenia);

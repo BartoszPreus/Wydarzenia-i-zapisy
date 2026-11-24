@@ -2,46 +2,52 @@
 <html lang="pl">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Wydarzenia i zapisy</title>
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <p><a href="login.html">Logowanie / konto</a></p>
-    <p><a href="register.html">Załóż konto</a></p>    
-    <p><a href="registrations.html">Moje zgłoszenia</a></p>
-    <p><a href="history.html">Historia moich zgłoszeń</a></p>    <h1>Wydarzenia</h1>
+    <nav id="menu"></nav>
+
+    <h1>Wydarzenia</h1>
+    <p id="komunikat" role="status"></p>
     <ul id="lista"></ul>
 
+    <script src="app.js"></script>
     <script>
       const lista = document.getElementById("lista");
+      const komunikat = document.getElementById("komunikat");
 
-      fetch("http://localhost:8000/api/events")
-        .then((response) => {
-        if (!response.ok) {
-          throw new Error("Nie udało się pobrać wydarzeń");
-        }
+      async function pobierzWydarzenia() {
+        try {
+          const wydarzenia = await api("/api/events");
 
-        return response.json();
-      })
-        .then((events) => {
-          for (const e of events) {
-            const data = e.starts_at.replace("T", " ").slice(0, 16);
+          if (wydarzenia.length === 0) {
+            komunikat.textContent = "Brak wydarzeń.";
+          }
+
+          for (const e of wydarzenia) {
             const li = document.createElement("li");
-            li.textContent = [
-              `${e.title} - ${data}`,
-              `${e.location}, ${e.address}, ${e.city}`,
-              `Ile miejsc: ${e.capacity}`,
-              e.description,
-            ].join("\n");
-            const link = document.createElement("a");
-            link.href = `events.html?id=${e.id}`;
-            link.textContent = " — Szczegóły";
-            li.appendChild(link);
+
+            const tytul = document.createElement("a");
+            tytul.href = `events.html?id=${e.id}`;
+            tytul.textContent = e.title;
+
+            const opis = document.createElement("p");
+            opis.textContent =
+              `${e.starts_at.replace("T", " ").slice(0, 16)}, ` +
+              `${e.location}, ${e.address}, ${e.city}`;
+
+            li.appendChild(tytul);
+            li.appendChild(opis);
             lista.appendChild(li);
           }
-        })
-        .catch(() => {
-          lista.textContent = "Nie udało się pobrać wydarzeń z backendu";
-        });
+        } catch (error) {
+          komunikat.textContent = error.message;
+        }
+      }
+
+      pobierzWydarzenia();
     </script>
   </body>
 </html>

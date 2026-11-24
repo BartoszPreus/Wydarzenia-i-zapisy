@@ -4,11 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Szczegóły wydarzenia</title>
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <a href="index.html">Wróć do listy</a>
-    <p><a href="login.html">Logowanie / konto</a></p>
-    <p><a href="registrations.html">Moje zgłoszenia</a></p>
+    <nav id="menu"></nav>
+
+    <p><a href="index.html">← Wróć do listy wydarzeń</a></p>
     <h1 id="tytul">Szczegóły wydarzenia</h1>
     <p id="komunikat" role="status">Ładowanie...</p>
 
@@ -17,183 +18,158 @@
       <p id="miejsce"></p>
       <p id="limit"></p>
       <p id="opis"></p>
+
       <h2>Zapis na wydarzenie</h2>
 
-      <form id="formularz">
+      <div id="niezalogowany" hidden>
+        <p>Aby zapisać się na wydarzenie, zaloguj się na swoje konto.</p>
+        <button id="przejdz-logowanie" type="button">Zaloguj się</button>
+        <button id="przejdz-rejestracja" type="button">Załóż konto</button>
+      </div>
+
+      <form id="formularz" hidden>
         <p>
           <label for="imie">Imię:</label>
           <input id="imie" type="text" maxlength="100" required />
         </p>
-
         <p>
           <label for="email">E-mail:</label>
           <input id="email" type="email" maxlength="255" required />
         </p>
-
         <button id="zapisz" type="submit">Zapisz się</button>
       </form>
 
-      <button id="anuluj" type="button" hidden>Anuluj zapis</button>
+      <div id="zapisany" hidden>
+        <p id="opis-zapisu"></p>
+        <button id="anuluj" type="button">Anuluj zapis</button>
+        <a href="registrations.html">Przejdź do moich zgłoszeń</a>
+      </div>
     </div>
 
+    <script src="app.js"></script>
     <script>
       const eventId = new URLSearchParams(window.location.search).get("id");
       const komunikat = document.getElementById("komunikat");
-
-      if (!eventId) {
-        komunikat.textContent = "Nie podano identyfikatora wydarzenia.";
-      } else {
-        fetch(
-          `http://localhost:8000/api/events/${encodeURIComponent(eventId)}`
-        )
-          .then((response) => {
-            if (response.status === 404) {
-              throw new Error("Nie znaleziono wydarzenia.");
-            }
-
-            if (!response.ok) {
-              throw new Error("Nie udało się pobrać wydarzenia.");
-            }
-
-            return response.json();
-          })
-          .then((event) => {
-            document.getElementById("tytul").textContent = event.title;
-
-            document.getElementById("termin").textContent =
-              "Termin: " + event.starts_at.replace("T", " ").slice(0, 16);
-
-            document.getElementById("miejsce").textContent =
-              `Miejsce: ${event.location}, ${event.address}, ${event.city}`;
-
-            document.getElementById("limit").textContent =
-              "Limit miejsc: " + event.capacity;
-
-            document.getElementById("opis").textContent = event.description;
-
-            komunikat.textContent = "";
-            document.getElementById("szczegoly").hidden = false;
-          })
-          .catch((error) => {
-            komunikat.textContent = error.message;
-          });
-      }
+      const niezalogowany = document.getElementById("niezalogowany");
       const formularz = document.getElementById("formularz");
+      const zapisany = document.getElementById("zapisany");
+      const imie = document.getElementById("imie");
+      const email = document.getElementById("email");
       const zapisz = document.getElementById("zapisz");
       const anuluj = document.getElementById("anuluj");
 
-      let registrationId = null;
+      let mojZapis = null;
 
+      async function pobierzWydarzenie() {
+        if (!eventId) {
+          komunikat.textContent = "Nie podano identyfikatora wydarzenia.";
+          return;
+        }
 
-      function sprawdzLogowanie(response, token) {
-        const aktualnyToken = sessionStorage.getItem("access_token");
+        try {
+          const e = await api(`/api/events/${encodeURIComponent(eventId)}`);
 
-        if (response.status === 401 || aktualnyToken !== token) {
-          if (aktualnyToken === token) {
-            sessionStorage.removeItem("access_token");
-          }
+          document.getElementById("tytul").textContent = e.title;
+          document.getElementById("termin").textContent =
+            "Termin: " + e.starts_at.replace("T", " ").slice(0, 16);
+          document.getElementById("miejsce").textContent =
+            `Miejsce: ${e.location}, ${e.address}, ${e.city}`;
+          document.getElementById("limit").textContent =
+            "Limit miejsc: " + e.capacity;
+          document.getElementById("opis").textContent = e.description;
 
-          registrationId = null;
-          anuluj.hidden = true;
-          zapisz.disabled = false;
-          formularz.reset();
-
-          throw new Error("Logowanie zmieniło się lub wygasło. Zaloguj się ponownie.");
+          komunikat.textContent = "";
+          document.getElementById("szczegoly").hidden = false;
+          await pokazZapis();
+        } catch (error) {
+          komunikat.textContent = error.message;
         }
       }
 
-      formularz.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        const token = sessionStorage.getItem("access_token");
+      async function pokazZapis() {
+        niezalogowany.hidden = true;
+        formularz.hidden = true;
+        zapisany.hidden = true;
 
-        if (!token) {
-          komunikat.textContent = "Najpierw zaloguj się przez Logowanie / konto.";
+        if (!czyZalogowany()) {
+          niezalogowany.hidden = false;
           return;
         }
-        zapisz.disabled = true;
-        komunikat.textContent = "Zapisywanie...";
 
         try {
-          const response = await fetch(
-            `http://localhost:8000/api/events/${encodeURIComponent(eventId)}/registrations`,
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify({
-                name: document.getElementById("imie").value,
-                email: document.getElementById("email").value,
-              }),
-            }
-          );
+          const zapisy = await api("/api/registrations");
+          mojZapis = zapisy.find((z) => z.event_id === Number(eventId)) || null;
 
-          sprawdzLogowanie(response, token);
-          const result = await response.json();
-
-          if (!response.ok) {
-            throw new Error(result.detail || "Nie udało się zapisać.");
+          if (mojZapis) {
+            document.getElementById("opis-zapisu").textContent =
+              `Jesteś zapisany na to wydarzenie jako ${mojZapis.name} (${mojZapis.email}).`;
+            zapisany.hidden = false;
+          } else {
+            const user = await api("/api/auth/me");
+            imie.value = user.name;
+            email.value = user.email;
+            formularz.hidden = false;
           }
-
-          registrationId = result.id;
-          anuluj.hidden = false;
-
-          komunikat.textContent =
-            `Zapisano na wydarzenie. Numer zapisu: ${registrationId}.`;
         } catch (error) {
           komunikat.textContent = error.message;
+          if (!czyZalogowany()) {
+            niezalogowany.hidden = false;
+          }
+        }
+      }
+
+      document.getElementById("przejdz-logowanie").addEventListener("click", () => {
+        przejdzZPowrotem("login.html");
+      });
+
+      document.getElementById("przejdz-rejestracja").addEventListener("click", () => {
+        przejdzZPowrotem("register.html");
+      });
+
+      formularz.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        zapisz.disabled = true;
+        komunikat.textContent = "";
+
+        try {
+          await api(`/api/events/${encodeURIComponent(eventId)}/registrations`, "POST", {
+            name: imie.value,
+            email: email.value,
+          });
+          pokazPowiadomienie(
+            "Zapisano na wydarzenie. Zapis znajdziesz w zakładce „Moje zgłoszenia”."
+          );
+          await pokazZapis();
+        } catch (error) {
+          komunikat.textContent = error.message;
+          if (!czyZalogowany()) {
+            await pokazZapis();
+          }
+        } finally {
           zapisz.disabled = false;
         }
       });
-      anuluj.addEventListener("click", async () => {
-        const token = sessionStorage.getItem("access_token");
 
-        if (!token) {
-          komunikat.textContent = "Najpierw zaloguj się przez Logowanie / konto.";
+      anuluj.addEventListener("click", async () => {
+        if (!confirm("Czy na pewno chcesz anulować zapis na to wydarzenie?")) {
           return;
         }
 
         anuluj.disabled = true;
-        komunikat.textContent = "Anulowanie...";
+        komunikat.textContent = "";
 
         try {
-          const response = await fetch(
-            `http://localhost:8000/api/registrations/${registrationId}`,
-            {
-              method: "DELETE",
-              headers: {
-                Authorization: `Bearer ${token}`,
-              },
-            }
-          );
-
-          sprawdzLogowanie(response, token);
-          const result = await response.json();
-
-          if (response.status === 404) {
-            registrationId = null;
-            anuluj.hidden = true;
-            zapisz.disabled = false;
-            formularz.reset();
-          }
-
-          if (!response.ok) {
-            throw new Error(result.detail || "Nie udało się anulować zapisu.");
-          }
-
-          registrationId = null;
-          anuluj.hidden = true;
-          zapisz.disabled = false;
-          formularz.reset();
-
-          komunikat.textContent = result.message;
+          await api(`/api/registrations/${mojZapis.id}`, "DELETE");
+          pokazPowiadomienie("Zapis anulowany.");
         } catch (error) {
           komunikat.textContent = error.message;
         } finally {
           anuluj.disabled = false;
+          await pokazZapis();
         }
       });
+
+      pobierzWydarzenie();
     </script>
   </body>
 </html>
