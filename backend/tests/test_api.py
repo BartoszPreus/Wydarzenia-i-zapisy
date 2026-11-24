@@ -10,6 +10,7 @@ client = TestClient(backend.app)
 HASLO = "BardzoDlugieHasloTestowe123!"
 
 
+# ---------- Funkcje pomocnicze ----------
 
 def nowy_email():
     return f"test-{uuid.uuid4().hex[:10]}@example.com"
@@ -50,6 +51,7 @@ def utworz_zapis(headers, event_id=1):
     return response.json()
 
 
+# ---------- GET /health ----------
 
 def test_health_ok():
     response = client.get("/health")
@@ -67,6 +69,7 @@ def test_health_503_gdy_baza_niedostepna(monkeypatch):
     assert response.json() == {"status": "error"}
 
 
+# ---------- GET /api/events ----------
 
 def test_lista_wydarzen():
     response = client.get("/api/events")
@@ -75,6 +78,7 @@ def test_lista_wydarzen():
     assert len(response.json()) >= 1
 
 
+# ---------- GET /api/events/{id} ----------
 
 def test_pojedyncze_wydarzenie():
     response = client.get("/api/events/1")
@@ -93,6 +97,7 @@ def test_wydarzenie_zle_id_400():
     assert response.status_code == 400
 
 
+# ---------- POST /api/auth/register ----------
 
 def test_rejestracja_konta_201():
     email = nowy_email()
@@ -123,6 +128,7 @@ def test_rejestracja_ten_sam_email_409():
     assert response.status_code == 409
 
 
+# ---------- POST /api/auth/login ----------
 
 def test_logowanie_200():
     user = zaloz_konto()
@@ -152,6 +158,7 @@ def test_logowanie_zle_haslo_401():
     assert response.status_code == 401
 
 
+# ---------- GET /api/auth/me ----------
 
 def test_me_200():
     user, headers = nowy_uzytkownik()
@@ -173,6 +180,7 @@ def test_me_zly_token_401():
     assert response.status_code == 401
 
 
+# ---------- POST /api/events/{id}/registrations ----------
 
 def test_zapis_201():
     user, headers = nowy_uzytkownik()
@@ -238,6 +246,8 @@ def test_zapis_na_inne_wydarzenie_i_ponownie_po_anulowaniu():
     utworz_zapis(headers, event_id=1)
 
 
+# ---------- GET /api/registrations ----------
+
 def test_moje_zgloszenia_200():
     _, headers = nowy_uzytkownik()
     zapis = utworz_zapis(headers)
@@ -299,129 +309,6 @@ def test_ponowne_anulowanie_404():
     client.delete(f"/api/registrations/{zapis['id']}", headers=headers)
     response = client.delete(f"/api/registrations/{zapis['id']}", headers=headers)
     assert response.status_code == 404
-
-
-
-def test_historia_bez_tokena_401():
-    _, headers = nowy_uzytkownik()
-    zapis = utworz_zapis(headers)
-    response = client.get(f"/api/registrations/{zapis['id']}/history")
-    assert response.status_code == 401
-
-
-def test_historia_zle_id_400():
-    _, headers = nowy_uzytkownik()
-    response = client.get("/api/registrations/abc/history", headers=headers)
-    assert response.status_code == 400
-
-
-def test_historia_nieistniejacego_zapisu_404():
-    _, headers = nowy_uzytkownik()
-    response = client.get("/api/registrations/999999/history", headers=headers)
-    assert response.status_code == 404
-
-
-def test_historia_cudzego_zapisu_404():
-    _, headers_wlasciciela = nowy_uzytkownik()
-    _, headers_innego = nowy_uzytkownik()
-    zapis = utworz_zapis(headers_wlasciciela)
-    response = client.get(
-        f"/api/registrations/{zapis['id']}/history",
-        headers=headers_innego,
-    )
-    assert response.status_code == 404
-
-
-
-def test_historia_zapisuje_kto_i_kiedy_dodal_i_usunal():
-    user, headers = nowy_uzytkownik()
-    zapis = utworz_zapis(headers)
-    client.delete(f"/api/registrations/{zapis['id']}", headers=headers)
-
-    response = client.get(
-        f"/api/registrations/{zapis['id']}/history",
-        headers=headers,
-    )
-    assert response.status_code == 200
-    historia = response.json()
-
-    assert [wpis["action"] for wpis in historia] == ["created", "deleted"]
-    for wpis in historia:
-        assert wpis["registration_id"] == zapis["id"]
-        assert wpis["actor_user_id"] == user["id"]
-        assert wpis["actor_email"] == user["email"]
-        assert wpis["changed_at"]
-
-    assert historia[0]["new_data"]["id"] == zapis["id"]
-    assert historia[1]["old_data"]["id"] == zapis["id"]
-
-
-def test_usuniety_zapis_zostaje_w_archiwum():
-    _, headers = nowy_uzytkownik()
-    zapis = utworz_zapis(headers)
-    client.delete(f"/api/registrations/{zapis['id']}", headers=headers)
-
-    with backend.get_connection() as conn:
-        wiersz = conn.execute(
-            "SELECT deleted_at FROM registrations WHERE id = %s",
-            (zapis["id"],),
-        ).fetchone()
-
-    assert wiersz is not None
-    assert wiersz["deleted_at"] is not None
-
-
-def test_zalozenie_konta_zapisuje_historie():
-    user = zaloz_konto()
-
-    with backend.get_connection() as conn:
-        wpisy = conn.execute(
-            "SELECT action, actor_user_id FROM history WHERE target_user_id = %s",
-            (user["id"],),
-        ).fetchall()
-
-    assert len(wpisy) == 1
-    assert wpisy[0]["action"] == "created"
-    assert wpisy[0]["actor_user_id"] == user["id"]
-
-
-    
-
-# ---------- GET /api/registrations/history ----------
-
-def test_historia_konta_200_zawiera_anulowane():
-    _, headers = nowy_uzytkownik()
-    pierwszy = utworz_zapis(headers, event_id=1)
-    drugi = utworz_zapis(headers, event_id=2)
-    client.delete(f"/api/registrations/{pierwszy['id']}", headers=headers)
-
-    response = client.get("/api/registrations/history", headers=headers)
-    assert response.status_code == 200
-    wpisy = response.json()
-
-    assert {(w["registration_id"], w["action"]) for w in wpisy} == {
-        (pierwszy["id"], "created"),
-        (pierwszy["id"], "deleted"),
-        (drugi["id"], "created"),
-    }
-    for wpis in wpisy:
-        assert wpis["event_title"]
-        assert wpis["changed_at"]
-
-
-def test_historia_konta_nie_pokazuje_cudzych_zgloszen():
-    _, headers_innego = nowy_uzytkownik()
-    utworz_zapis(headers_innego)
-    _, headers = nowy_uzytkownik()
-    response = client.get("/api/registrations/history", headers=headers)
-    assert response.status_code == 200
-    assert response.json() == []
-
-
-def test_historia_konta_bez_tokena_401():
-    response = client.get("/api/registrations/history")
-    assert response.status_code == 401
-
 
 
 # ---------- PUT /api/registrations/{id} ----------
@@ -512,3 +399,125 @@ def test_edycja_anulowanego_zapisu_404():
         headers=headers,
     )
     assert response.status_code == 404
+
+
+# ---------- GET /api/registrations/{id}/history ----------
+
+def test_historia_bez_tokena_401():
+    _, headers = nowy_uzytkownik()
+    zapis = utworz_zapis(headers)
+    response = client.get(f"/api/registrations/{zapis['id']}/history")
+    assert response.status_code == 401
+
+
+def test_historia_zle_id_400():
+    _, headers = nowy_uzytkownik()
+    response = client.get("/api/registrations/abc/history", headers=headers)
+    assert response.status_code == 400
+
+
+def test_historia_nieistniejacego_zapisu_404():
+    _, headers = nowy_uzytkownik()
+    response = client.get("/api/registrations/999999/history", headers=headers)
+    assert response.status_code == 404
+
+
+def test_historia_cudzego_zapisu_404():
+    _, headers_wlasciciela = nowy_uzytkownik()
+    _, headers_innego = nowy_uzytkownik()
+    zapis = utworz_zapis(headers_wlasciciela)
+    response = client.get(
+        f"/api/registrations/{zapis['id']}/history",
+        headers=headers_innego,
+    )
+    assert response.status_code == 404
+
+
+# ---------- GET /api/registrations/history ----------
+
+def test_historia_konta_200_zawiera_anulowane():
+    _, headers = nowy_uzytkownik()
+    pierwszy = utworz_zapis(headers, event_id=1)
+    drugi = utworz_zapis(headers, event_id=2)
+    client.delete(f"/api/registrations/{pierwszy['id']}", headers=headers)
+
+    response = client.get("/api/registrations/history", headers=headers)
+    assert response.status_code == 200
+    wpisy = response.json()
+
+    assert {(w["registration_id"], w["action"]) for w in wpisy} == {
+        (pierwszy["id"], "created"),
+        (pierwszy["id"], "deleted"),
+        (drugi["id"], "created"),
+    }
+    for wpis in wpisy:
+        assert wpis["event_title"]
+        assert wpis["changed_at"]
+
+
+def test_historia_konta_nie_pokazuje_cudzych_zgloszen():
+    _, headers_innego = nowy_uzytkownik()
+    utworz_zapis(headers_innego)
+    _, headers = nowy_uzytkownik()
+    response = client.get("/api/registrations/history", headers=headers)
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_historia_konta_bez_tokena_401():
+    response = client.get("/api/registrations/history")
+    assert response.status_code == 401
+
+
+# ---------- KM3 zmiana klienta: historia zmian i archiwum ----------
+
+def test_historia_zapisuje_kto_i_kiedy_dodal_i_usunal():
+    user, headers = nowy_uzytkownik()
+    zapis = utworz_zapis(headers)
+    client.delete(f"/api/registrations/{zapis['id']}", headers=headers)
+
+    response = client.get(
+        f"/api/registrations/{zapis['id']}/history",
+        headers=headers,
+    )
+    assert response.status_code == 200
+    historia = response.json()
+
+    assert [wpis["action"] for wpis in historia] == ["created", "deleted"]
+    for wpis in historia:
+        assert wpis["registration_id"] == zapis["id"]
+        assert wpis["actor_user_id"] == user["id"]
+        assert wpis["actor_email"] == user["email"]
+        assert wpis["changed_at"]
+
+    assert historia[0]["new_data"]["id"] == zapis["id"]
+    assert historia[1]["old_data"]["id"] == zapis["id"]
+
+
+def test_usuniety_zapis_zostaje_w_archiwum():
+    _, headers = nowy_uzytkownik()
+    zapis = utworz_zapis(headers)
+    client.delete(f"/api/registrations/{zapis['id']}", headers=headers)
+
+    with backend.get_connection() as conn:
+        wiersz = conn.execute(
+            "SELECT deleted_at FROM registrations WHERE id = %s",
+            (zapis["id"],),
+        ).fetchone()
+
+    assert wiersz is not None
+    assert wiersz["deleted_at"] is not None
+
+
+def test_zalozenie_konta_zapisuje_historie():
+    user = zaloz_konto()
+
+    with backend.get_connection() as conn:
+        wpisy = conn.execute(
+            "SELECT action, actor_user_id FROM history WHERE target_user_id = %s",
+            (user["id"],),
+        ).fetchall()
+
+    assert len(wpisy) == 1
+    assert wpisy[0]["action"] == "created"
+    assert wpisy[0]["actor_user_id"] == user["id"]
