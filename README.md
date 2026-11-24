@@ -254,6 +254,7 @@ Zwraca `200` i tablicę wpisów historii zgłoszenia (również zarchiwizowanego
   {
     "id": 2,
     "registration_id": 5,
+    "event_title": "Pierwszy meetup studencki",
     "action": "created",
     "changed_at": "2026-11-23T10:15:00.123456Z",
     "actor_user_id": 1,
@@ -265,6 +266,7 @@ Zwraca `200` i tablicę wpisów historii zgłoszenia (również zarchiwizowanego
   {
     "id": 3,
     "registration_id": 5,
+    "event_title": "Pierwszy meetup studencki",
     "action": "deleted",
     "changed_at": "2026-11-23T10:20:00.654321Z",
     "actor_user_id": 1,
@@ -331,13 +333,15 @@ Skrypt wykonuje się tylko na pustym wolumenie. Po zmianie schematu bazę trzeba
 Aplikacja udostępnia sześć widoków:
 
 - `index.html`: lista wydarzeń.
-- `events.html?id=1`: szczegóły wydarzenia, formularz zapisu i anulowanie zapisu.
-- `register.html`: zakładanie konta (z powtórzeniem hasła). Po założeniu konta użytkownik jest przenoszony na stronę logowania i musi się zalogować.
-- `login.html`: logowanie, sprawdzenie zalogowanego konta i wylogowanie.
-- `registrations.html`: lista własnych aktywnych zgłoszeń z możliwością edycji danych (imię, email), anulowania i linkiem do historii zgłoszenia.
+- `events.html?id=1`: szczegóły wydarzenia i zapis. Niezalogowany użytkownik widzi szczegóły i przyciski „Zaloguj się” / „Załóż konto” (po zalogowaniu wraca na to samo wydarzenie). Zalogowany widzi formularz zapisu z danymi z konta, a jeśli jest już zapisany, swoje dane i przycisk „Anuluj zapis” (także po odświeżeniu strony).
+- `register.html`: zakładanie konta (z powtórzeniem hasła). Po założeniu konta użytkownik jest przenoszony na stronę logowania.
+- `login.html`: logowanie.
+- `registrations.html`: lista własnych aktywnych zgłoszeń z edycją danych (imię, email), anulowaniem i linkiem do historii zgłoszenia.
 - `history.html`: historia wszystkich zgłoszeń zalogowanego konta, także anulowanych (kiedy, wydarzenie, operacja, kto, dane przed i po). Wersja `history.html?id=1` pokazuje historię jednego zgłoszenia.
 
-Frontend komunikuje się wyłącznie z API backendu. Token JWT jest przechowywany w `sessionStorage` danej karty przeglądarki; hasło nie jest nigdzie zapisywane. Wylogowanie usuwa token z tej karty.
+Każda strona ma to samo menu, zależne od stanu logowania: niezalogowany widzi „Wydarzenia”, „Zaloguj się”, „Załóż konto”, a zalogowany „Wydarzenia”, „Moje zgłoszenia”, „Historia zmian”, swoje imię i „Wyloguj się”. Po zapisie, edycji, anulowaniu, logowaniu i wylogowaniu pojawia się krótkie powiadomienie.
+
+Wspólny kod stron jest w `app.js` (adres API, funkcja `api()` wysyłająca żądania z tokenem, menu, powiadomienia), a wygląd w `style.css`. Frontend komunikuje się wyłącznie z API backendu. Token JWT jest przechowywany w `sessionStorage` danej karty przeglądarki; hasło nie jest nigdzie zapisywane. Wylogowanie usuwa token z tej karty.
 
 ## Healthchecki i kolejność uruchamiania
 
@@ -350,10 +354,10 @@ Frontend komunikuje się wyłącznie z API backendu. Token JWT jest przechowywan
 
 1. `docker compose up -d --build`, a następnie `docker compose ps`: `db` i `backend` mają status `healthy`.
 2. `docker compose exec backend python -m pytest -v`: wszystkie testy przechodzą.
-3. Na http://localhost:8080/register.html założyć konto, a po przeniesieniu na stronę logowania zalogować się.
-4. Przejść z listy do szczegółów wydarzenia i zapisać się.
+3. Na http://localhost:8080 wejść w szczegóły wydarzenia: bez logowania widać tylko przyciski „Zaloguj się” / „Załóż konto”.
+4. Założyć konto, zalogować się (powrót na to samo wydarzenie) i zapisać się. Po odświeżeniu strony nadal widać zapis i przycisk „Anuluj zapis”.
 5. W „Moje zgłoszenia” edytować dane zgłoszenia, a następnie je anulować.
-6. W „Historia moich zgłoszeń” widoczne są wpisy „zapis na wydarzenie”, „edycja danych” i „anulowanie (archiwum)” z autorem, czasem oraz danymi przed i po zmianie.
+6. W „Historia zmian” widoczne są wpisy „zapis na wydarzenie”, „edycja danych” i „anulowanie (archiwum)” z autorem, czasem oraz danymi przed i po zmianie.
 7. `docker compose down` i ponowne `docker compose up -d`: dane i historia są zachowane.
 
 ## Wykorzystanie AI
