@@ -315,7 +315,7 @@ Pusta tabela nie oznacza awarii. Sprawdzenie nie zapisuje ani nie usuwa danych.
 
 ## Baza danych
 
-Dane PostgreSQL są przechowywane w nazwanym wolumenie `db_data`. Przy pierwszym uruchomieniu (pusty wolumen) PostgreSQL wykonuje skrypt `database/init.sql`, który tworzy cały schemat i dane startowe (trzy wydarzenia).
+Dane PostgreSQL są przechowywane w nazwanym wolumenie `db_data`. Przy pierwszym uruchomieniu (pusty wolumen) PostgreSQL wykonuje skrypt `database/init.sql`, który tworzy cały schemat i dane startowe: trzy przykładowe meetupy studenckie oraz pięć prawdziwych wydarzeń w Poznaniu z przełomu 2026 i 2027 roku (m.in. Betlejem Poznańskie, Poznań Ice Festival, 35. Finał WOŚP).
 
 Tabele i powiązania:
 
@@ -341,7 +341,7 @@ Aplikacja udostępnia sześć widoków:
 
 Każda strona ma to samo menu, zależne od stanu logowania: niezalogowany widzi „Wydarzenia”, „Zaloguj się”, „Załóż konto”, a zalogowany „Wydarzenia”, „Moje zgłoszenia”, „Historia zmian”, swoje imię i „Wyloguj się”. Po zapisie, edycji, anulowaniu, logowaniu i wylogowaniu pojawia się krótkie powiadomienie.
 
-Wspólny kod stron jest w `app.js` (adres API, funkcja `api()` wysyłająca żądania z tokenem, menu, powiadomienia), a wygląd w `style.css`. Frontend komunikuje się wyłącznie z API backendu. Token JWT jest przechowywany w `sessionStorage` danej karty przeglądarki; hasło nie jest nigdzie zapisywane. Wylogowanie usuwa token z tej karty.
+Wspólny kod stron jest w `app.js` (adres API, funkcja `api()` wysyłająca żądania z tokenem, menu, powiadomienia, formatowanie dat), a wygląd w jednym arkuszu `style.css` (własne style CSS z kolorami w zmiennych, fonty Inter i Plus Jakarta Sans z Google Fonts, układ dopasowany do telefonów). Frontend komunikuje się wyłącznie z API backendu. Token JWT jest przechowywany w `sessionStorage` danej karty przeglądarki; hasło nie jest nigdzie zapisywane. Wylogowanie usuwa token z tej karty.
 
 ## Healthchecki i kolejność uruchamiania
 
@@ -362,9 +362,10 @@ Wspólny kod stron jest w `app.js` (adres API, funkcja `api()` wysyłająca żą
 
 ## Wykorzystanie AI
 
-Podczas pracy nad projektem korzystaliśmy z asystentów AI (Codex oraz Claude) jako pomocy przy:
+Podczas pracy nad projektem korzystaliśmy z narzędzi AI:
 
-- przygotowaniu propozycji kodu (widoki HTML, testy),
-- wyszukiwaniu błędów i redagowaniu dokumentacji.
+- testy automatyczne w `backend/tests/test_api.py` zostały wygenerowane z pomocą AI,
+- szablon wizualny strony (kolory, fonty, układ widoków) został wygenerowany w Google Stitch, a następnie przeniesiony na własny arkusz `frontend/src/style.css` (bez kodu wygenerowanego przez Stitch),
+- asystent AI pomagał też przy propozycjach kodu, wyszukiwaniu błędów i redagowaniu dokumentacji.
 
-Każdą zaproponowaną zmianę samodzielnie wprowadzaliśmy, czytaliśmy ze zrozumieniem, uruchamialiśmy i sprawdzaliśmy (ręcznie oraz testami) przed commitem. Odpowiedzialność za ostateczny kształt kodu ponosi zespół.
+Każdą zmianę czytaliśmy ze zrozumieniem, uruchamialiśmy i sprawdzaliśmy (ręcznie oraz testami) przed commitem. Odpowiedzialność za ostateczny kształt kodu ponosi zespół.
