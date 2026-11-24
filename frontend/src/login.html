@@ -4,128 +4,102 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Logowanie</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <a href="index.html">Wróć do listy wydarzeń</a>
-    <p><a href="registrations.html">Moje zgłoszenia</a></p>
-    <p><a href="register.html">Nie masz konta? Załóż je</a></p>
+    <div class="ekran-logowania">
+      <section class="panel-powitalny">
+        <a class="logo" href="index.html">PoznańStudentEvents</a>
+        <h1>Poznań tętni życiem studenckim. <span>Bądź w centrum wydarzeń.</span></h1>
+        <p>Koncerty, festiwale, mecze i spotkania kół naukowych w jednym miejscu.</p>
 
-    <h1>Logowanie</h1>
-    <p id="konto">Nie jesteś zalogowany.</p>
-    <p id="komunikat" role="status"></p>
+        <div class="zaleta">
+          <strong>Zapis jednym kliknięciem</strong>
+          <p>Formularz zapisu wypełnia się danymi z Twojego konta.</p>
+        </div>
+        <div class="zaleta">
+          <strong>Wszystkie zgłoszenia w jednym miejscu</strong>
+          <p>Edytuj dane albo anuluj zapis w zakładce „Moje zgłoszenia”.</p>
+        </div>
+        <div class="zaleta">
+          <strong>Pełna historia zmian</strong>
+          <p>Widzisz, kto i kiedy dodał, zmienił lub anulował każde zgłoszenie.</p>
+        </div>
+      </section>
 
-    <form id="formularz">
-      <p>
-        <label for="email">Email:</label>
-        <input id="email" type="email" maxlength="255"
-               autocomplete="username" required />
-      </p>
-      <p>
-        <label for="haslo">Hasło:</label>
-        <input id="haslo" type="password" maxlength="128"
-               autocomplete="current-password" required />
-      </p>
-      <button id="zaloguj" type="submit">Zaloguj się</button>
-    </form>
+      <main class="panel-formularza">
+        <p class="okruszki"><a href="index.html">← Wróć do listy wydarzeń</a></p>
 
-    <button id="wyloguj" type="button" hidden>Wyloguj się</button>
+        <div class="przelacznik">
+          <strong>Logowanie</strong>
+          <a href="register.html">Załóż konto</a>
+        </div>
 
+        <h2>Witaj ponownie!</h2>
+        <p class="podtytul">Zaloguj się, aby zapisywać się na wydarzenia.</p>
+        <p id="komunikat" class="komunikat" role="status"></p>
 
+        <p id="juz-zalogowany" class="informacja" hidden>
+          Jesteś już zalogowany. <a href="index.html">Przejdź do listy wydarzeń</a>
+        </p>
+
+        <form id="formularz" hidden>
+          <div class="pole">
+            <label for="email">E-mail</label>
+            <input id="email" type="email" maxlength="255"
+                   autocomplete="username" required />
+          </div>
+          <div class="pole">
+            <label for="haslo">Hasło</label>
+            <input id="haslo" type="password" maxlength="128"
+                   autocomplete="current-password" required />
+          </div>
+          <button id="zaloguj" class="przycisk-szeroki" type="submit">Zaloguj się</button>
+        </form>
+      </main>
+    </div>
+
+    <script src="app.js"></script>
     <script>
       const formularz = document.getElementById("formularz");
-      const konto = document.getElementById("konto");
       const komunikat = document.getElementById("komunikat");
       const zaloguj = document.getElementById("zaloguj");
-      const wyloguj = document.getElementById("wyloguj");
 
-      async function pokazKonto() {
-        const token = sessionStorage.getItem("access_token");
+      if (czyZalogowany()) {
+        document.getElementById("juz-zalogowany").hidden = false;
+      } else {
+        formularz.hidden = false;
+      }
 
-        if (!token) {
-          konto.textContent = "Nie jesteś zalogowany.";
-          wyloguj.hidden = true;
-          return;
-        }
-
-        try {
-          const response = await fetch("http://localhost:8000/api/auth/me", {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          const user = await response.json();
-
-          if (sessionStorage.getItem("access_token") !== token) {
-            return;
-          }
-
-          if (response.status === 401) {
-            sessionStorage.removeItem("access_token");
-            konto.textContent = "Nie jesteś zalogowany.";
-            komunikat.textContent = "Zaloguj się ponownie.";
-            wyloguj.hidden = true;
-            return;
-          }
-
-          if (!response.ok) {
-            throw new Error("Nie udało się sprawdzić konta.");
-          }
-
-          konto.textContent = `Zalogowany: ${user.name} (${user.email})`;
-          wyloguj.hidden = false;
-        } catch {
-          if (sessionStorage.getItem("access_token") === token) {
-            konto.textContent = "Nie udało się sprawdzić konta.";
-          }
-        }
+      const noweKonto = sessionStorage.getItem("nowe_konto");
+      if (noweKonto) {
+        sessionStorage.removeItem("nowe_konto");
+        document.getElementById("email").value = noweKonto;
+        pokazPowiadomienie("Konto zostało założone. Zaloguj się, aby korzystać z serwisu.");
       }
 
       formularz.addEventListener("submit", async (event) => {
         event.preventDefault();
         zaloguj.disabled = true;
-        wyloguj.disabled = true;
-        komunikat.textContent = "Logowanie...";
+        komunikat.textContent = "";
 
         try {
-          const response = await fetch("http://localhost:8000/api/auth/login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              email: document.getElementById("email").value,
-              password: document.getElementById("haslo").value,
-            }),
+          const wynik = await api("/api/auth/login", "POST", {
+            email: document.getElementById("email").value,
+            password: document.getElementById("haslo").value,
           });
-          const result = await response.json();
+          sessionStorage.setItem("access_token", wynik.access_token);
 
-          if (!response.ok) {
-            throw new Error(result.detail || "Nie udało się zalogować.");
-          }
-
-          sessionStorage.setItem("access_token", result.access_token);
-          formularz.reset();
-          komunikat.textContent = "";
-          await pokazKonto();
+          const powrot = sessionStorage.getItem("powrot") || "index.html";
+          sessionStorage.removeItem("powrot");
+          zapamietajPowiadomienie("Zalogowano.");
+          window.location.href = powrot;
         } catch (error) {
           komunikat.textContent = error.message;
-        } finally {
           zaloguj.disabled = false;
-          wyloguj.disabled = false;
         }
       });
-
-      wyloguj.addEventListener("click", () => {
-        sessionStorage.removeItem("access_token");
-        formularz.reset();
-        komunikat.textContent = "Wylogowano.";
-        pokazKonto();
-      });
-      const noweKonto = sessionStorage.getItem("nowe_konto");
-
-      if (noweKonto) {
-        sessionStorage.removeItem("nowe_konto");
-        document.getElementById("email").value = noweKonto;
-        komunikat.textContent =
-          "Konto zostało założone. Zaloguj się, aby korzystać z serwisu.";
-      }
-      pokazKonto();
     </script>
   </body>
 </html>

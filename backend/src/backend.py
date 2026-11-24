@@ -1,41 +1,44 @@
 import os
-
-import psycopg
-from psycopg.rows import dict_row
-from psycopg.types.json import Jsonb
-from fastapi import Depends, FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
-from pwdlib import PasswordHash
 import secrets
 from datetime import datetime, timedelta, timezone
-import jwt
-from jwt.exceptions import InvalidTokenError
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-class RegistrationCreate(BaseModel):
+import jwt
+import psycopg
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jwt.exceptions import InvalidTokenError
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from pwdlib import PasswordHash
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+# --- Modele danych (walidacja JSON) ---
+
+EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
+class RegistrationData(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=100)
-    email: str = Field(
-        max_length=255,
-        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
-    )
+    email: str = Field(max_length=255, pattern=EMAIL_PATTERN)
+
 
 class UserCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
-    email: str = Field(
-        max_length=255,
-        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
-    )
+    email: str = Field(max_length=255, pattern=EMAIL_PATTERN)
     password: str = Field(min_length=15, max_length=128)
+
     @field_validator("name", mode="before")
     @classmethod
     def clean_name(cls, value):
         if isinstance(value, str):
             return value.strip()
         return value
+
     @field_validator("email", mode="before")
     @classmethod
     def clean_email(cls, value):
@@ -43,11 +46,9 @@ class UserCreate(BaseModel):
             return value.strip().lower()
         return value
 
+
 class UserLogin(BaseModel):
-    email: str = Field(
-        max_length=255,
-        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
-    )
+    email: str = Field(max_length=255, pattern=EMAIL_PATTERN)
     password: str = Field(min_length=1, max_length=128)
 
     @field_validator("email", mode="before")
@@ -56,14 +57,18 @@ class UserLogin(BaseModel):
         if isinstance(value, str):
             return value.strip().lower()
         return value
-    
+
+
+# --- Konfiguracja aplikacji ---
+
 password_hasher = PasswordHash.recommended()
+dummy_password_hash = password_hasher.hash(secrets.token_urlsafe(32))
 
 JWT_SECRET = os.environ.get("JWT_SECRET") or secrets.token_urlsafe(32)
 bearer_scheme = HTTPBearer(auto_error=False)
-dummy_password_hash = password_hasher.hash(secrets.token_urlsafe(32))
 
 app = FastAPI()
+
 
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(request, exc):
@@ -76,10 +81,12 @@ async def validation_error_handler(request, exc):
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["GET", "POST", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Content-Type", "Authorization"],
 )
 
+
+# --- Funkcje pomocnicze ---
 
 def get_connection():
     return psycopg.connect(
@@ -88,8 +95,9 @@ def get_connection():
         user=os.environ["POSTGRES_USER"],
         password=os.environ["POSTGRES_PASSWORD"],
         connect_timeout=2,
-        row_factory=dict_row
+        row_factory=dict_row,
     )
+
 
 def add_history(conn, action, actor_user_id, registration_id=None,
                 target_user_id=None, old_data=None, new_data=None):
@@ -108,6 +116,7 @@ def add_history(conn, action, actor_user_id, registration_id=None,
             Jsonb(new_data) if new_data is not None else None,
         ),
     )
+
 
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
@@ -130,6 +139,7 @@ def get_current_user(
         user_id = int(payload["sub"])
     except (InvalidTokenError, ValueError, TypeError):
         raise auth_error
+
     with get_connection() as conn:
         user = conn.execute(
             "SELECT id, name, email FROM users WHERE id = %s",
@@ -138,6 +148,45 @@ def get_current_user(
     if user is None:
         raise auth_error
     return user
+
+
+# --- Wydarzenia ---
+
+@app.get("/api/events")
+def get_events():
+    with get_connection() as conn:
+        return conn.execute(
+            """
+            SELECT id, title, description, starts_at,
+                   location, address, city, capacity
+            FROM events
+            ORDER BY starts_at
+            """
+        ).fetchall()
+
+
+@app.get("/api/events/{event_id}")
+def get_event(event_id: int):
+    with get_connection() as conn:
+        event = conn.execute(
+            """
+            SELECT id, title, description, starts_at,
+                   location, address, city, capacity
+            FROM events
+            WHERE id = %s
+            """,
+            (event_id,),
+        ).fetchone()
+
+    if event is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Nie znaleziono wydarzenia",
+        )
+    return event
+
+
+# --- Konta ---
 
 @app.post("/api/auth/register", status_code=201)
 def register_user(data: UserCreate):
@@ -166,6 +215,7 @@ def register_user(data: UserCreate):
         )
     return user
 
+
 @app.post("/api/auth/login")
 def login_user(data: UserLogin):
     with get_connection() as conn:
@@ -173,6 +223,7 @@ def login_user(data: UserLogin):
             "SELECT id, password_hash FROM users WHERE email = %s",
             (data.email,),
         ).fetchone()
+
     stored_hash = (
         user["password_hash"] if user is not None else dummy_password_hash
     )
@@ -183,6 +234,7 @@ def login_user(data: UserLogin):
             detail="Nieprawidłowy email lub hasło",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
     token = jwt.encode(
         {
             "sub": str(user["id"]),
@@ -197,6 +249,9 @@ def login_user(data: UserLogin):
 @app.get("/api/auth/me")
 def get_me(user: dict = Depends(get_current_user)):
     return user
+
+
+# --- Zgłoszenia ---
 
 @app.get("/api/registrations")
 def get_my_registrations(user: dict = Depends(get_current_user)):
@@ -213,68 +268,11 @@ def get_my_registrations(user: dict = Depends(get_current_user)):
             (user["id"],),
         ).fetchall()
 
-@app.get("/api/registrations/{registration_id}/history")
-def get_registration_history(
-    registration_id: int,
-    user: dict = Depends(get_current_user),
-):
-    with get_connection() as conn:
-        registration = conn.execute(
-            "SELECT id FROM registrations WHERE id = %s AND user_id = %s",
-            (registration_id, user["id"]),
-        ).fetchone()
-        if registration is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Nie znaleziono zapisu",
-            )
-        return conn.execute(
-            """
-            SELECT h.id, h.registration_id, h.action, h.changed_at,
-                   h.actor_user_id, u.name AS actor_name,
-                   u.email AS actor_email, h.old_data, h.new_data
-            FROM history AS h
-            LEFT JOIN users AS u ON u.id = h.actor_user_id
-            WHERE h.registration_id = %s
-            ORDER BY h.changed_at, h.id
-            """,
-            (registration_id,),
-        ).fetchall()
-
-@app.get("/api/events")
-def get_events():
-    with get_connection() as conn:
-         return conn.execute("""
-            SELECT id, title, description, starts_at, location, address, city, capacity
-            FROM events
-            ORDER BY starts_at
-        """).fetchall()
-
-@app.get("/api/events/{event_id}")
-def get_event(event_id: int):
-    with get_connection() as conn:
-        event = conn.execute(
-            """
-            SELECT id, title, description, starts_at,
-                   location, address, city, capacity
-            FROM events
-            WHERE id = %s
-            """,
-            (event_id,),
-        ).fetchone()
-
-    if event is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Nie znaleziono wydarzenia",
-        )
-    return event
-
 
 @app.post("/api/events/{event_id}/registrations", status_code=201)
 def create_registration(
     event_id: int,
-    data: RegistrationCreate,
+    data: RegistrationData,
     user: dict = Depends(get_current_user),
 ):
     with get_connection() as conn:
@@ -287,6 +285,7 @@ def create_registration(
                 status_code=404,
                 detail="Nie znaleziono wydarzenia",
             )
+
         registration = conn.execute(
             """
             INSERT INTO registrations (event_id, user_id, name, email)
@@ -302,6 +301,7 @@ def create_registration(
                 status_code=409,
                 detail="Jesteś już zapisany na to wydarzenie",
             )
+
         add_history(
             conn,
             "created",
@@ -310,6 +310,50 @@ def create_registration(
             new_data=dict(registration),
         )
     return registration
+
+
+@app.put("/api/registrations/{registration_id}")
+def update_registration(
+    registration_id: int,
+    data: RegistrationData,
+    user: dict = Depends(get_current_user),
+):
+    with get_connection() as conn:
+        old_registration = conn.execute(
+            """
+            SELECT id, event_id, user_id, name, email
+            FROM registrations
+            WHERE id = %s AND user_id = %s AND deleted_at IS NULL
+            FOR UPDATE
+            """,
+            (registration_id, user["id"]),
+        ).fetchone()
+        if old_registration is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Nie znaleziono zapisu",
+            )
+
+        registration = conn.execute(
+            """
+            UPDATE registrations
+            SET name = %s, email = %s
+            WHERE id = %s
+            RETURNING id, event_id, user_id, name, email
+            """,
+            (data.name, data.email, registration_id),
+        ).fetchone()
+
+        add_history(
+            conn,
+            "updated",
+            actor_user_id=user["id"],
+            registration_id=registration["id"],
+            old_data=dict(old_registration),
+            new_data=dict(registration),
+        )
+    return registration
+
 
 @app.delete("/api/registrations/{registration_id}")
 def delete_registration(
@@ -331,6 +375,7 @@ def delete_registration(
                 status_code=404,
                 detail="Nie znaleziono zapisu",
             )
+
         add_history(
             conn,
             "deleted",
@@ -340,37 +385,95 @@ def delete_registration(
         )
     return {"message": "Zapis anulowany"}
 
+
+# --- Historia zmian (KM3) ---
+
+HISTORY_SELECT = """
+    SELECT h.id, h.registration_id, e.title AS event_title,
+           h.action, h.changed_at,
+           h.actor_user_id, u.name AS actor_name,
+           u.email AS actor_email, h.old_data, h.new_data
+    FROM history AS h
+    JOIN registrations AS r ON r.id = h.registration_id
+    JOIN events AS e ON e.id = r.event_id
+    JOIN users AS u ON u.id = h.actor_user_id
+"""
+
+
+@app.get("/api/registrations/history")
+def get_my_registrations_history(user: dict = Depends(get_current_user)):
+    with get_connection() as conn:
+        return conn.execute(
+            HISTORY_SELECT + """
+            WHERE r.user_id = %s
+            ORDER BY h.changed_at DESC, h.id DESC
+            """,
+            (user["id"],),
+        ).fetchall()
+
+
+@app.get("/api/registrations/{registration_id}/history")
+def get_registration_history(
+    registration_id: int,
+    user: dict = Depends(get_current_user),
+):
+    with get_connection() as conn:
+        registration = conn.execute(
+            "SELECT id FROM registrations WHERE id = %s AND user_id = %s",
+            (registration_id, user["id"]),
+        ).fetchone()
+        if registration is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Nie znaleziono zapisu",
+            )
+
+        return conn.execute(
+            HISTORY_SELECT + """
+            WHERE h.registration_id = %s
+            ORDER BY h.changed_at, h.id
+            """,
+            (registration_id,),
+        ).fetchall()
+
+
+# --- Health ---
+
 @app.get("/health")
 def health():
     try:
         with get_connection() as conn:
             conn.execute("SET LOCAL statement_timeout = '1s'")
-            conn.execute("""
+            conn.execute(
+                """
                 SELECT id, title, description, starts_at,
                        location, address, city, capacity
                 FROM events
                 LIMIT 1
-            """).fetchone()
-
-            conn.execute("""
+                """
+            ).fetchone()
+            conn.execute(
+                """
                 SELECT id, event_id, user_id, name, email, deleted_at
                 FROM registrations
                 LIMIT 1
-            """).fetchone()
-            
-            conn.execute("""
+                """
+            ).fetchone()
+            conn.execute(
+                """
                 SELECT id, name, email, password_hash, created_at
                 FROM users
                 LIMIT 1
-            """).fetchone()
-            
-            conn.execute("""
+                """
+            ).fetchone()
+            conn.execute(
+                """
                 SELECT id, registration_id, target_user_id, actor_user_id,
                        action, changed_at, old_data, new_data
                 FROM history
                 LIMIT 1
-            """).fetchone()
-
+                """
+            ).fetchone()
     except psycopg.Error:
         return JSONResponse(
             status_code=503,

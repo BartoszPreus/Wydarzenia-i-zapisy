@@ -2,47 +2,95 @@
 <html lang="pl">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Wydarzenia i zapisy</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <p><a href="login.html">Logowanie / konto</a></p>
-    <p><a href="register.html">Załóż konto</a></p>    
-    <p><a href="registrations.html">Moje zgłoszenia</a></p>
-    <p><a href="history.html">Historia zgłoszenia</a></p>
-    <h1>Wydarzenia</h1>
-    <ul id="lista"></ul>
+    <nav id="menu"></nav>
 
+    <main class="kontener">
+      <section class="hero">
+        <div>
+          <span class="pigulka">Sezon zimowy 2026/2027 w Poznaniu</span>
+          <h1>
+            Wszystkie wydarzenia studenckie w Poznaniu w
+            <span class="podkreslenie">jednym miejscu</span>
+          </h1>
+          <p class="podtytul">
+            Koncerty, festiwale, mecze i spotkania kół naukowych. Wybierz wydarzenie,
+            zapisz się i zarządzaj swoimi zgłoszeniami.
+          </p>
+        </div>
+
+        <div class="karta statystyki">
+          <div><strong id="liczba-wydarzen">-</strong><span>Wydarzeń</span></div>
+          <div><strong id="liczba-nadchodzacych">-</strong><span>Nadchodzących</span></div>
+          <div><strong id="liczba-miejsc">-</strong><span>Lokalizacji</span></div>
+        </div>
+      </section>
+
+      <p class="etykieta">Pełny kalendarz</p>
+      <h2>Wszystkie wydarzenia</h2>
+      <p id="komunikat" class="komunikat" role="status"></p>
+      <ul id="lista" class="siatka"></ul>
+    </main>
+
+    <footer class="stopka">© 2026 PoznańStudentEvents · projekt „Wydarzenia i zapisy”</footer>
+
+    <script src="app.js"></script>
     <script>
       const lista = document.getElementById("lista");
+      const komunikat = document.getElementById("komunikat");
 
-      fetch("http://localhost:8000/api/events")
-        .then((response) => {
-        if (!response.ok) {
-          throw new Error("Nie udało się pobrać wydarzeń");
-        }
+      function kartaWydarzenia(e) {
+        const li = utworz("li", "karta karta-wydarzenia");
 
-        return response.json();
-      })
-        .then((events) => {
-          for (const e of events) {
-            const data = e.starts_at.replace("T", " ").slice(0, 16);
-            const li = document.createElement("li");
-            li.textContent = [
-              `${e.title} - ${data}`,
-              `${e.location}, ${e.address}, ${e.city}`,
-              `Ile miejsc: ${e.capacity}`,
-              e.description,
-            ].join("\n");
-            const link = document.createElement("a");
-            link.href = `events.html?id=${e.id}`;
-            link.textContent = " — Szczegóły";
-            li.appendChild(link);
-            lista.appendChild(li);
+        const obraz = utworz("div", `obraz obraz-${e.id % 4}`);
+        obraz.appendChild(kafelekDaty(e.starts_at));
+        obraz.appendChild(utworz("span", "pigulka", e.location));
+
+        const tresc = utworz("div", "karta-tresc");
+        tresc.appendChild(utworz("p", "", dataIGodzina(e.starts_at)));
+        tresc.appendChild(utworz("h3", "", e.title));
+        tresc.appendChild(utworz("p", "", e.description));
+
+        const stopka = utworz("div", "karta-stopka");
+        stopka.appendChild(utworz("span", "", `Limit miejsc: ${e.capacity}`));
+        const szczegoly = utworz("a", "przycisk", "Szczegóły");
+        szczegoly.href = `events.html?id=${e.id}`;
+        stopka.appendChild(szczegoly);
+        tresc.appendChild(stopka);
+
+        li.appendChild(obraz);
+        li.appendChild(tresc);
+        return li;
+      }
+
+      async function pobierzWydarzenia() {
+        try {
+          const wydarzenia = await api("/api/events");
+          const teraz = new Date();
+
+          document.getElementById("liczba-wydarzen").textContent = wydarzenia.length;
+          document.getElementById("liczba-nadchodzacych").textContent =
+            wydarzenia.filter((e) => new Date(e.starts_at) > teraz).length;
+          document.getElementById("liczba-miejsc").textContent =
+            new Set(wydarzenia.map((e) => e.location)).size;
+
+          if (wydarzenia.length === 0) {
+            komunikat.textContent = "Brak wydarzeń.";
           }
-        })
-        .catch(() => {
-          lista.textContent = "Nie udało się pobrać wydarzeń z backendu";
-        });
+          for (const e of wydarzenia) {
+            lista.appendChild(kartaWydarzenia(e));
+          }
+        } catch (error) {
+          komunikat.textContent = error.message;
+        }
+      }
+
+      pobierzWydarzenia();
     </script>
   </body>
 </html>

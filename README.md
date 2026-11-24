@@ -92,7 +92,7 @@ Przy uruchomionym projekcie (`docker compose up -d --build`) wszystkie testy uru
 docker compose exec backend python -m pytest -v
 ```
 
-Testy obejmują każdy endpoint, każdy przypadek błędu (`400`, `401`, `404`, `409`, `503`) oraz zmianę od klienta: wpisy historii (kto i kiedy dodał lub usunął rekord) i archiwizację anulowanego zgłoszenia. Każdy test zakłada własne konto z losowym adresem email, więc testy można uruchamiać wielokrotnie. Testy zostawiają w bazie konta testowe `test-...@example.com`.
+Testy obejmują każdy endpoint, każdy przypadek błędu (`400`, `401`, `404`, `409`, `503`) oraz zmianę od klienta: wpisy historii (kto i kiedy dodał, zmienił lub usunął rekord) i archiwizację anulowanego zgłoszenia. Każdy test zakłada własne konto z losowym adresem email, więc testy można uruchamiać wielokrotnie. Testy zostawiają w bazie konta testowe `test-...@example.com`.
 
 ## API
 
@@ -106,7 +106,9 @@ Backend jest dostępny pod adresem `http://localhost:8000`. Dane żądań i odpo
 | POST | `/api/auth/login` | Logowanie i uzyskanie tokena | `200` | nie |
 | GET | `/api/auth/me` | Pobranie danych zalogowanego użytkownika | `200` | tak |
 | GET | `/api/registrations` | Pobranie własnych aktywnych zgłoszeń | `200` | tak |
+| GET | `/api/registrations/history` | Historia zmian wszystkich własnych zgłoszeń (również anulowanych) | `200` | tak |
 | POST | `/api/events/{event_id}/registrations` | Utworzenie zapisu na wydarzenie | `201` | tak |
+| PUT | `/api/registrations/{registration_id}` | Edycja imienia i emaila w zgłoszeniu | `200` | tak |
 | DELETE | `/api/registrations/{registration_id}` | Anulowanie zapisu (przeniesienie do archiwum) | `200` | tak |
 | GET | `/api/registrations/{registration_id}/history` | Historia zmian zgłoszenia | `200` | tak |
 | GET | `/health` | Sprawdzenie połączenia z bazą i odczytu tabel | `200` | nie |
@@ -252,6 +254,7 @@ Zwraca `200` i tablicę wpisów historii zgłoszenia (również zarchiwizowanego
   {
     "id": 2,
     "registration_id": 5,
+    "event_title": "Pierwszy meetup studencki",
     "action": "created",
     "changed_at": "2026-11-23T10:15:00.123456Z",
     "actor_user_id": 1,
@@ -263,6 +266,7 @@ Zwraca `200` i tablicę wpisów historii zgłoszenia (również zarchiwizowanego
   {
     "id": 3,
     "registration_id": 5,
+    "event_title": "Pierwszy meetup studencki",
     "action": "deleted",
     "changed_at": "2026-11-23T10:20:00.654321Z",
     "actor_user_id": 1,
@@ -274,9 +278,31 @@ Zwraca `200` i tablicę wpisów historii zgłoszenia (również zarchiwizowanego
 ]
 ```
 
-Pola: `action` (co się stało), `changed_at` (kiedy), `actor_user_id`, `actor_name`, `actor_email` (kto), `old_data` i `new_data` (dane rekordu przed i po zmianie).
+Pola: `action` (co się stało: `created`, `updated` lub `deleted`), `changed_at` (kiedy), `actor_user_id`, `actor_name`, `actor_email` (kto), `event_title` (tytuł wydarzenia), `old_data` i `new_data` (dane rekordu przed i po zmianie).
 
-Historię może zobaczyć tylko właściciel zgłoszenia. Dla zgłoszenia nieistniejącego lub należącego do innego konta API zwraca `404` z komunikatem `Nie znaleziono zapisu`.
+
+### Historia wszystkich własnych zgłoszeń
+
+`GET /api/registrations/history`
+
+Zwraca `200` i tablicę wpisów historii wszystkich zgłoszeń zalogowanego użytkownika, również anulowanych, od najnowszego. Wpisy mają te same pola co historia pojedynczego zgłoszenia. Wpisy dotyczące zgłoszeń innych kont nie są zwracane. Jeśli użytkownik nie ma zgłoszeń, odpowiedzią jest `[]`.
+
+### Edycja danych zgłoszenia
+
+`PUT /api/registrations/{registration_id}`
+
+Przyjmuje ten sam JSON i te same zasady walidacji co tworzenie zapisu:
+
+```json
+{
+  "name": "Anna Kowalska",
+  "email": "anna.kowalska@example.com"
+}
+```
+
+Poprawna edycja zwraca `200` i zaktualizowany rekord (`id`, `event_id`, `user_id`, `name`, `email`) oraz zapisuje w historii wpis `updated` z danymi przed i po zmianie.
+
+Edytować można wyłącznie własne, aktywne zgłoszenie. Błędy: `400` przy błędnych danych, `404` gdy zapis nie istnieje, należy do innego konta lub został anulowany.
 
 ### Sprawdzenie gotowości backendu
 
@@ -289,39 +315,33 @@ Pusta tabela nie oznacza awarii. Sprawdzenie nie zapisuje ani nie usuwa danych.
 
 ## Baza danych
 
-Dane PostgreSQL są przechowywane w nazwanym wolumenie `db_data`. Przy inicjalizacji pustej bazy wykonywane są kolejno:
+Dane PostgreSQL są przechowywane w nazwanym wolumenie `db_data`. Przy pierwszym uruchomieniu (pusty wolumen) PostgreSQL wykonuje skrypt `database/init.sql`, który tworzy cały schemat i dane startowe: trzy przykładowe meetupy studenckie oraz pięć prawdziwych wydarzeń w Poznaniu z przełomu 2026 i 2027 roku (m.in. Betlejem Poznańskie, Poznań Ice Festival, 35. Finał WOŚP).
 
-1. `database/init.sql`: tabele `events` i `registrations` oraz dane startowe.
-2. `database/02-users.sql`: tabela kont `users` i powiązanie zgłoszenia z kontem (`registrations.user_id`).
-3. `database/03-history.sql`: kolumna `registrations.deleted_at` (archiwum) i tabela `history`.
-4. `database/04-unique-registrations.sql`: częściowy unikalny indeks na `(event_id, user_id)` dla aktywnych zgłoszeń (`deleted_at IS NULL`), który pozwala na jeden aktywny zapis użytkownika na wydarzenie.
+Tabele i powiązania:
 
+- `events`: wydarzenia.
+- `users`: konta użytkowników (hasło jako hash Argon2, unikalny email).
+- `registrations`: zgłoszenia na wydarzenia. Każde zgłoszenie jest powiązane z wydarzeniem (`event_id`) i z kontem (`user_id`). Oba pola są obowiązkowe, więc baza nie przyjmie zgłoszenia bez konta. Kolumna `deleted_at` oznacza zgłoszenie anulowane (archiwum).
+- `history`: historia zmian. Wpis jest powiązany kluczem obcym z zasobem, którego dotyczy (`registration_id` albo `target_user_id`, dokładnie jedno z nich), oraz z kontem, które wykonało zmianę (`actor_user_id`). Zapisuje operację (`action`: `created`, `updated`, `deleted`), czas (`changed_at`) oraz dane przed i po zmianie (`old_data`, `new_data` w formacie JSONB).
 
-Tabela `history` jest powiązana kluczami obcymi z zasobem, którego dotyczy wpis (`registration_id` lub `target_user_id`), oraz z kontem, które wykonało zmianę (`actor_user_id`). Zapisuje operację (`action`), czas (`changed_at`) oraz dane przed i po zmianie (`old_data`, `new_data` w formacie JSONB).
+Częściowy unikalny indeks na `registrations (event_id, user_id) WHERE deleted_at IS NULL` pozwala na jeden aktywny zapis użytkownika na wydarzenie. Po anulowaniu można zapisać się ponownie.
 
-Skrypty z `database/` wykonują się tylko przy pierwszym uruchomieniu na pustym wolumenie. Dla wolumenu utworzonego wcześniej brakujące skrypty można wykonać jednorazowo bez utraty danych:
-
-```powershell
-docker compose exec db psql -U wydarzenia -d wydarzenia -f /docker-entrypoint-initdb.d/03-history.sql
-docker compose exec db psql -U wydarzenia -d wydarzenia -f /docker-entrypoint-initdb.d/04-unique-registrations.sql
-```
-
-Skrypt `04` nie powiedzie się, jeśli w bazie istnieją już podwójne aktywne zapisy tego samego użytkownika na to samo wydarzenie. Wtedy najprościej utworzyć bazę od nowa przez `docker compose down -v`.
-
-Zgłoszenia ze skryptu startowego nie mają przypisanego konta (`user_id = NULL`) i nie można ich anulować przez konto użytkownika.
+Skrypt wykonuje się tylko na pustym wolumenie. Po zmianie schematu bazę trzeba utworzyć od nowa poleceniem `docker compose down -v` (usuwa dane).
 
 ## Frontend
 
 Aplikacja udostępnia sześć widoków:
 
 - `index.html`: lista wydarzeń.
-- `events.html?id=1`: szczegóły wydarzenia, formularz zapisu i anulowanie zapisu.
-- `register.html`: zakładanie konta (z powtórzeniem hasła). Po założeniu konta użytkownik jest przenoszony na stronę logowania i musi się zalogować.
-- `login.html`: logowanie, sprawdzenie zalogowanego konta i wylogowanie.
-- `registrations.html`: lista własnych zgłoszeń z możliwością anulowania i linkiem do historii.
-- `history.html?id=1`: historia zmian zgłoszenia (kto, kiedy i jaką operację wykonał). Numer zgłoszenia można wpisać ręcznie, co pozwala zobaczyć historię także zgłoszeń anulowanych.
+- `events.html?id=1`: szczegóły wydarzenia i zapis. Niezalogowany użytkownik widzi szczegóły i przyciski „Zaloguj się” / „Załóż konto” (po zalogowaniu wraca na to samo wydarzenie). Zalogowany widzi formularz zapisu z danymi z konta, a jeśli jest już zapisany, swoje dane i przycisk „Anuluj zapis” (także po odświeżeniu strony).
+- `register.html`: zakładanie konta (z powtórzeniem hasła). Po założeniu konta użytkownik jest przenoszony na stronę logowania.
+- `login.html`: logowanie.
+- `registrations.html`: lista własnych aktywnych zgłoszeń z edycją danych (imię, email), anulowaniem i linkiem do historii zgłoszenia.
+- `history.html`: historia wszystkich zgłoszeń zalogowanego konta, także anulowanych (kiedy, wydarzenie, operacja, kto, dane przed i po). Wersja `history.html?id=1` pokazuje historię jednego zgłoszenia.
 
-Frontend komunikuje się wyłącznie z API backendu. Token JWT jest przechowywany w `sessionStorage` danej karty przeglądarki; hasło nie jest nigdzie zapisywane. Wylogowanie usuwa token z tej karty.
+Każda strona ma to samo menu, zależne od stanu logowania: niezalogowany widzi „Wydarzenia”, „Zaloguj się”, „Załóż konto”, a zalogowany „Wydarzenia”, „Moje zgłoszenia”, „Historia zmian”, swoje imię i „Wyloguj się”. Po zapisie, edycji, anulowaniu, logowaniu i wylogowaniu pojawia się krótkie powiadomienie.
+
+Wspólny kod stron jest w `app.js` (adres API, funkcja `api()` wysyłająca żądania z tokenem, menu, powiadomienia, formatowanie dat), a wygląd w jednym arkuszu `style.css` (własne style CSS z kolorami w zmiennych, fonty Inter i Plus Jakarta Sans z Google Fonts, układ dopasowany do telefonów). Frontend komunikuje się wyłącznie z API backendu. Token JWT jest przechowywany w `sessionStorage` danej karty przeglądarki; hasło nie jest nigdzie zapisywane. Wylogowanie usuwa token z tej karty.
 
 ## Healthchecki i kolejność uruchamiania
 
@@ -334,17 +354,18 @@ Frontend komunikuje się wyłącznie z API backendu. Token JWT jest przechowywan
 
 1. `docker compose up -d --build`, a następnie `docker compose ps`: `db` i `backend` mają status `healthy`.
 2. `docker compose exec backend python -m pytest -v`: wszystkie testy przechodzą.
-3. Na http://localhost:8080/register.html założyć konto, a po przeniesieniu na stronę logowania zalogować się.
-4. Przejść z listy do szczegółów wydarzenia i zapisać się.
-5. W „Moje zgłoszenia” otworzyć historię zgłoszenia (wpis „dodanie”), wrócić i anulować zgłoszenie.
-6. W „Historia zgłoszenia” wpisać numer anulowanego zgłoszenia: widoczne są wpisy „dodanie” i „usunięcie (archiwum)” z autorem i czasem.
+3. Na http://localhost:8080 wejść w szczegóły wydarzenia: bez logowania widać tylko przyciski „Zaloguj się” / „Załóż konto”.
+4. Założyć konto, zalogować się (powrót na to samo wydarzenie) i zapisać się. Po odświeżeniu strony nadal widać zapis i przycisk „Anuluj zapis”.
+5. W „Moje zgłoszenia” edytować dane zgłoszenia, a następnie je anulować.
+6. W „Historia zmian” widoczne są wpisy „zapis na wydarzenie”, „edycja danych” i „anulowanie (archiwum)” z autorem, czasem oraz danymi przed i po zmianie.
 7. `docker compose down` i ponowne `docker compose up -d`: dane i historia są zachowane.
 
 ## Wykorzystanie AI
 
-Podczas pracy nad projektem korzystaliśmy z asystentów AI (Codex oraz Claude) jako pomocy przy:
+Podczas pracy nad projektem korzystaliśmy z narzędzi AI:
 
-- przygotowaniu propozycji kodu (widoki HTML, testy),
-- wyszukiwaniu błędów i redagowaniu dokumentacji.
+- testy automatyczne w `backend/tests/test_api.py` zostały wygenerowane z pomocą AI,
+- szablon wizualny strony (kolory, fonty, układ widoków) został wygenerowany w Google Stitch, a następnie przeniesiony na własny arkusz `frontend/src/style.css` (bez kodu wygenerowanego przez Stitch),
+- asystent AI pomagał też przy propozycjach kodu, wyszukiwaniu błędów i redagowaniu dokumentacji.
 
-Każdą zaproponowaną zmianę samodzielnie wprowadzaliśmy, czytaliśmy ze zrozumieniem, uruchamialiśmy i sprawdzaliśmy (ręcznie oraz testami) przed commitem. Odpowiedzialność za ostateczny kształt kodu ponosi zespół.
+Każdą zmianę czytaliśmy ze zrozumieniem, uruchamialiśmy i sprawdzaliśmy (ręcznie oraz testami) przed commitem. Odpowiedzialność za ostateczny kształt kodu ponosi zespół.
