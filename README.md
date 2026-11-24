@@ -313,26 +313,18 @@ Pusta tabela nie oznacza awarii. Sprawdzenie nie zapisuje ani nie usuwa danych.
 
 ## Baza danych
 
-Dane PostgreSQL są przechowywane w nazwanym wolumenie `db_data`. Przy inicjalizacji pustej bazy wykonywane są kolejno:
+Dane PostgreSQL są przechowywane w nazwanym wolumenie `db_data`. Przy pierwszym uruchomieniu (pusty wolumen) PostgreSQL wykonuje skrypt `database/init.sql`, który tworzy cały schemat i dane startowe (trzy wydarzenia).
 
-1. `database/init.sql`: tabele `events` i `registrations` oraz dane startowe.
-2. `database/02-users.sql`: tabela kont `users` i powiązanie zgłoszenia z kontem (`registrations.user_id`).
-3. `database/03-history.sql`: kolumna `registrations.deleted_at` (archiwum) i tabela `history`.
-4. `database/04-unique-registrations.sql`: częściowy unikalny indeks na `(event_id, user_id)` dla aktywnych zgłoszeń (`deleted_at IS NULL`), który pozwala na jeden aktywny zapis użytkownika na wydarzenie.
+Tabele i powiązania:
 
+- `events`: wydarzenia.
+- `users`: konta użytkowników (hasło jako hash Argon2, unikalny email).
+- `registrations`: zgłoszenia na wydarzenia. Każde zgłoszenie jest powiązane z wydarzeniem (`event_id`) i z kontem (`user_id`). Oba pola są obowiązkowe, więc baza nie przyjmie zgłoszenia bez konta. Kolumna `deleted_at` oznacza zgłoszenie anulowane (archiwum).
+- `history`: historia zmian. Wpis jest powiązany kluczem obcym z zasobem, którego dotyczy (`registration_id` albo `target_user_id`, dokładnie jedno z nich), oraz z kontem, które wykonało zmianę (`actor_user_id`). Zapisuje operację (`action`: `created`, `updated`, `deleted`), czas (`changed_at`) oraz dane przed i po zmianie (`old_data`, `new_data` w formacie JSONB).
 
-Tabela `history` jest powiązana kluczami obcymi z zasobem, którego dotyczy wpis (`registration_id` lub `target_user_id`), oraz z kontem, które wykonało zmianę (`actor_user_id`). Zapisuje operację (`action`), czas (`changed_at`) oraz dane przed i po zmianie (`old_data`, `new_data` w formacie JSONB).
+Częściowy unikalny indeks na `registrations (event_id, user_id) WHERE deleted_at IS NULL` pozwala na jeden aktywny zapis użytkownika na wydarzenie. Po anulowaniu można zapisać się ponownie.
 
-Skrypty z `database/` wykonują się tylko przy pierwszym uruchomieniu na pustym wolumenie. Dla wolumenu utworzonego wcześniej brakujące skrypty można wykonać jednorazowo bez utraty danych:
-
-```powershell
-docker compose exec db psql -U wydarzenia -d wydarzenia -f /docker-entrypoint-initdb.d/03-history.sql
-docker compose exec db psql -U wydarzenia -d wydarzenia -f /docker-entrypoint-initdb.d/04-unique-registrations.sql
-```
-
-Skrypt `04` nie powiedzie się, jeśli w bazie istnieją już podwójne aktywne zapisy tego samego użytkownika na to samo wydarzenie. Wtedy najprościej utworzyć bazę od nowa przez `docker compose down -v`.
-
-Zgłoszenia ze skryptu startowego nie mają przypisanego konta (`user_id = NULL`) i nie można ich anulować przez konto użytkownika.
+Skrypt wykonuje się tylko na pustym wolumenie. Po zmianie schematu bazę trzeba utworzyć od nowa poleceniem `docker compose down -v` (usuwa dane).
 
 ## Frontend
 
