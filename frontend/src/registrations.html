@@ -4,39 +4,59 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Moje zgłoszenia</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <nav id="menu"></nav>
 
-    <h1>Moje zgłoszenia</h1>
-    <p id="komunikat" role="status"></p>
+    <main class="kontener">
+      <p class="okruszki"><a href="index.html">Wydarzenia</a> / Moje zgłoszenia</p>
 
-    <p id="niezalogowany" hidden>
-      Zaloguj się, aby zobaczyć swoje zgłoszenia.
-      <button id="przejdz-logowanie" type="button">Zaloguj się</button>
-    </p>
-
-    <form id="edycja" hidden>
-      <h2 id="edycja-tytul">Edycja danych zgłoszenia</h2>
-      <p>
-        <label for="edycja-imie">Imię:</label>
-        <input id="edycja-imie" type="text" maxlength="100" required />
+      <span id="licznik" class="pigulka pigulka-zielona">Aktywne zgłoszenia: -</span>
+      <h1 class="odstep">Moje zgłoszenia</h1>
+      <p class="podtytul">
+        Zarządzaj swoimi zapisami: edytuj dane uczestnika albo anuluj zapis w razie zmiany planów.
       </p>
-      <p>
-        <label for="edycja-email">E-mail:</label>
-        <input id="edycja-email" type="email" maxlength="255" required />
-      </p>
-      <button id="edycja-zapisz" type="submit">Zapisz zmiany</button>
-      <button id="edycja-anuluj" type="button">Anuluj edycję</button>
-    </form>
 
-    <ul id="lista"></ul>
+      <div class="zakladki">
+        <strong class="przycisk">Aktywne zgłoszenia</strong>
+        <a class="przycisk przycisk-jasny" href="history.html">Historia zmian</a>
+      </div>
+
+      <p id="komunikat" class="komunikat" role="status"></p>
+
+      <div id="niezalogowany" class="karta" hidden>
+        <p>Zaloguj się, aby zobaczyć swoje zgłoszenia.</p>
+        <button id="przejdz-logowanie" type="button">Zaloguj się</button>
+      </div>
+
+      <form id="edycja" class="karta" hidden>
+        <h2 id="edycja-tytul">Edycja danych zgłoszenia</h2>
+        <div class="pole">
+          <label for="edycja-imie">Imię i nazwisko</label>
+          <input id="edycja-imie" type="text" maxlength="100" required />
+        </div>
+        <div class="pole">
+          <label for="edycja-email">E-mail</label>
+          <input id="edycja-email" type="email" maxlength="255" required />
+        </div>
+        <div class="akcje">
+          <button id="edycja-zapisz" type="submit">Zapisz zmiany</button>
+          <button id="edycja-anuluj" class="przycisk-jasny" type="button">Anuluj edycję</button>
+        </div>
+      </form>
+
+      <div id="lista" class="odstep"></div>
+    </main>
+
+    <footer class="stopka">© 2026 PoznańStudentEvents · projekt „Wydarzenia i zapisy”</footer>
 
     <script src="app.js"></script>
     <script>
       const lista = document.getElementById("lista");
       const komunikat = document.getElementById("komunikat");
+      const licznik = document.getElementById("licznik");
       const niezalogowany = document.getElementById("niezalogowany");
       const edycja = document.getElementById("edycja");
       const edycjaImie = document.getElementById("edycja-imie");
@@ -68,6 +88,47 @@
         niezalogowany.hidden = false;
       }
 
+      function kartaZgloszenia(zapis) {
+        const karta = utworz("div", "karta karta-zgloszenia");
+        karta.appendChild(utworz("div", `obraz obraz-${zapis.event_id % 4}`));
+
+        const srodek = utworz("div", "srodek");
+        srodek.appendChild(utworz("span", "pigulka", `Zgłoszenie #${zapis.id}`));
+        srodek.append(" ");
+        srodek.appendChild(utworz("span", "pigulka pigulka-zielona", "Zapis aktywny"));
+        srodek.appendChild(utworz("h3", "", zapis.event_title));
+
+        const dane = utworz("div", "dane-uczestnika");
+        const uczestnik = utworz("div");
+        uczestnik.appendChild(utworz("small", "", "Uczestnik"));
+        uczestnik.appendChild(utworz("strong", "", zapis.name));
+        const email = utworz("div");
+        email.appendChild(utworz("small", "", "E-mail"));
+        email.appendChild(utworz("strong", "", zapis.email));
+        dane.append(uczestnik, email);
+        srodek.appendChild(dane);
+
+        const akcje = utworz("div", "akcje");
+        const edytuj = utworz("button", "przycisk-jasny", "Edytuj dane");
+        edytuj.type = "button";
+        edytuj.addEventListener("click", () => rozpocznijEdycje(zapis));
+
+        const anuluj = utworz("button", "przycisk-czerwony", "Anuluj zapis");
+        anuluj.type = "button";
+        anuluj.addEventListener("click", () => anulujZgloszenie(zapis, anuluj));
+
+        const historia = utworz("a", "przycisk przycisk-jasny", "Historia");
+        historia.href = `history.html?id=${zapis.id}`;
+
+        const szczegoly = utworz("a", "przycisk przycisk-jasny", "Szczegóły wydarzenia");
+        szczegoly.href = `events.html?id=${zapis.event_id}`;
+
+        akcje.append(edytuj, anuluj, historia, szczegoly);
+
+        karta.append(srodek, akcje);
+        return karta;
+      }
+
       async function pobierzZgloszenia() {
         lista.textContent = "";
 
@@ -78,34 +139,14 @@
 
         try {
           const zapisy = await api("/api/registrations");
-          komunikat.textContent =
-            zapisy.length === 0 ? "Nie masz aktywnych zgłoszeń." : "";
+          licznik.textContent = `Aktywne zgłoszenia: ${zapisy.length}`;
+          komunikat.textContent = "";
 
+          if (zapisy.length === 0) {
+            lista.appendChild(utworz("p", "karta", "Nie masz aktywnych zgłoszeń."));
+          }
           for (const zapis of zapisy) {
-            const li = document.createElement("li");
-            li.textContent =
-              `#${zapis.id}: ${zapis.event_title} — ${zapis.name} (${zapis.email}) `;
-
-            const szczegoly = document.createElement("a");
-            szczegoly.href = `events.html?id=${zapis.event_id}`;
-            szczegoly.textContent = "Szczegóły wydarzenia";
-
-            const historia = document.createElement("a");
-            historia.href = `history.html?id=${zapis.id}`;
-            historia.textContent = "Historia";
-
-            const edytuj = document.createElement("button");
-            edytuj.type = "button";
-            edytuj.textContent = "Edytuj dane";
-            edytuj.addEventListener("click", () => rozpocznijEdycje(zapis));
-
-            const anuluj = document.createElement("button");
-            anuluj.type = "button";
-            anuluj.textContent = "Anuluj zapis";
-            anuluj.addEventListener("click", () => anulujZgloszenie(zapis, anuluj));
-
-            li.append(szczegoly, " ", historia, " ", edytuj, " ", anuluj);
-            lista.appendChild(li);
+            lista.appendChild(kartaZgloszenia(zapis));
           }
         } catch (error) {
           komunikat.textContent = error.message;

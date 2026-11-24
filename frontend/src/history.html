@@ -4,48 +4,64 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Historia zmian</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <nav id="menu"></nav>
 
-    <h1 id="naglowek">Historia zmian moich zgłoszeń</h1>
-    <p id="wszystkie" hidden>
-      <a href="history.html">← Pokaż historię wszystkich moich zgłoszeń</a>
-    </p>
-    <p id="komunikat" role="status"></p>
+    <main class="kontener">
+      <p class="okruszki"><a href="index.html">Wydarzenia</a> / Historia zmian</p>
 
-    <p id="niezalogowany" hidden>
-      Zaloguj się, aby zobaczyć historię swoich zgłoszeń.
-      <button id="przejdz-logowanie" type="button">Zaloguj się</button>
-    </p>
+      <h1 id="naglowek">Historia zmian moich zgłoszeń</h1>
+      <p class="podtytul">
+        Kto i kiedy dodał, zmienił lub anulował każde zgłoszenie, wraz z danymi przed i po zmianie.
+      </p>
 
-    <table id="tabela" hidden>
-      <thead>
-        <tr>
-          <th>Kiedy</th>
-          <th>Wydarzenie</th>
-          <th>Nr zgłoszenia</th>
-          <th>Operacja</th>
-          <th>Kto</th>
-          <th>Dane przed</th>
-          <th>Dane po</th>
-        </tr>
-      </thead>
-      <tbody id="wiersze"></tbody>
-    </table>
+      <div class="zakladki">
+        <a class="przycisk przycisk-jasny" href="registrations.html">Aktywne zgłoszenia</a>
+        <a id="wszystkie" class="przycisk przycisk-jasny" href="history.html">Historia zmian</a>
+      </div>
+
+      <p id="komunikat" class="komunikat" role="status"></p>
+
+      <div id="niezalogowany" class="karta" hidden>
+        <p>Zaloguj się, aby zobaczyć historię swoich zgłoszeń.</p>
+        <button id="przejdz-logowanie" type="button">Zaloguj się</button>
+      </div>
+
+      <div id="tabela" class="karta tabela-przewijana" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th>Kiedy</th>
+              <th>Wydarzenie</th>
+              <th>Nr zgłoszenia</th>
+              <th>Operacja</th>
+              <th>Kto</th>
+              <th>Dane przed</th>
+              <th>Dane po</th>
+            </tr>
+          </thead>
+          <tbody id="wiersze"></tbody>
+        </table>
+      </div>
+    </main>
+
+    <footer class="stopka">© 2026 PoznańStudentEvents · projekt „Wydarzenia i zapisy”</footer>
 
     <script src="app.js"></script>
     <script>
       const komunikat = document.getElementById("komunikat");
       const tabela = document.getElementById("tabela");
       const wiersze = document.getElementById("wiersze");
+      const wszystkie = document.getElementById("wszystkie");
       const idZgloszenia = new URLSearchParams(window.location.search).get("id");
 
-      const nazwyOperacji = {
-        created: "zapis na wydarzenie",
-        updated: "edycja danych",
-        deleted: "anulowanie (archiwum)",
+      const operacje = {
+        created: ["zapis na wydarzenie", "pigulka pigulka-zielona"],
+        updated: ["edycja danych", "pigulka"],
+        deleted: ["anulowanie (archiwum)", "pigulka pigulka-czerwona"],
       };
 
       function opisDanych(dane) {
@@ -59,7 +75,9 @@
           adres = `/api/registrations/${encodeURIComponent(idZgloszenia)}/history`;
           document.getElementById("naglowek").textContent =
             `Historia zgłoszenia nr ${idZgloszenia}`;
-          document.getElementById("wszystkie").hidden = false;
+          wszystkie.textContent = "Historia wszystkich zgłoszeń";
+        } else {
+          wszystkie.classList.remove("przycisk-jasny");
         }
 
         if (!czyZalogowany()) {
@@ -71,22 +89,20 @@
           const wpisy = await api(adres);
 
           for (const wpis of wpisy) {
-            const tr = document.createElement("tr");
-            const komorki = [
-              new Date(wpis.changed_at).toLocaleString("pl-PL"),
-              wpis.event_title,
-              `#${wpis.registration_id}`,
-              nazwyOperacji[wpis.action] || wpis.action,
-              `${wpis.actor_name} (${wpis.actor_email})`,
-              opisDanych(wpis.old_data),
-              opisDanych(wpis.new_data),
-            ];
+            const [nazwa, klasa] = operacje[wpis.action] || [wpis.action, "pigulka"];
+            const operacja = utworz("td");
+            operacja.appendChild(utworz("span", klasa, nazwa));
 
-            for (const tekst of komorki) {
-              const td = document.createElement("td");
-              td.textContent = tekst;
-              tr.appendChild(td);
-            }
+            const tr = utworz("tr");
+            tr.append(
+              utworz("td", "", new Date(wpis.changed_at).toLocaleString("pl-PL")),
+              utworz("td", "", wpis.event_title),
+              utworz("td", "", `#${wpis.registration_id}`),
+              operacja,
+              utworz("td", "", `${wpis.actor_name} (${wpis.actor_email})`),
+              utworz("td", "", opisDanych(wpis.old_data)),
+              utworz("td", "", opisDanych(wpis.new_data)),
+            );
             wiersze.appendChild(tr);
           }
 

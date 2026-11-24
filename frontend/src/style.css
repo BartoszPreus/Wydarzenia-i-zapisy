@@ -1,42 +1,698 @@
-body {
-  font-family: Arial, sans-serif;
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 0 16px 40px;
+:root {
+  --niebieski: #1d4ed8;
+  --niebieski-ciemny: #0037b0;
+  --niebieski-jasny: #eaedff;
+  --pomaranczowy: #f97316;
+  --pomaranczowy-jasny: #ffdbca;
+  --zielony: #006a48;
+  --zielony-jasny: #d1fae5;
+  --czerwony: #ba1a1a;
+  --czerwony-jasny: #ffdad6;
+  --tekst: #131b2e;
+  --tekst-szary: #434655;
+  --tlo: #faf8ff;
+  --tlo-karty: #ffffff;
+  --tlo-pola: #f2f3ff;
+  --ramka: #e2e7ff;
+  --cien: 0 4px 6px -1px rgba(15, 23, 42, 0.05), 0 2px 4px -2px rgba(15, 23, 42, 0.05);
 }
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Inter", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--tekst);
+  background: var(--tlo);
+}
+
+h1,
+h2,
+h3 {
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  letter-spacing: -0.01em;
+  margin: 0 0 12px;
+}
+
+h1 {
+  font-size: 40px;
+  line-height: 1.15;
+  font-weight: 800;
+}
+
+h2 {
+  font-size: 24px;
+}
+
+h3 {
+  font-size: 18px;
+}
+
+a {
+  color: var(--niebieski);
+}
+
+.kontener {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+/* --- Pasek nawigacji --- */
 
 #menu {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
-  padding: 12px 0;
-  border-bottom: 1px solid #ccc;
+  gap: 8px;
+  padding: 14px 24px;
+  background: var(--tlo-karty);
+  border-bottom: 1px solid var(--ramka);
+  box-shadow: var(--cien);
+}
+
+#menu .logo {
+  margin-right: 16px;
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--niebieski-ciemny);
+  text-decoration: none;
+}
+
+#menu .logo span {
+  color: var(--pomaranczowy);
+}
+
+#menu a.zakladka,
+#menu strong.zakladka {
+  padding: 6px 14px;
+  border-radius: 9999px;
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tekst-szary);
+  text-decoration: none;
+}
+
+#menu a.zakladka:hover {
+  background: var(--niebieski-jasny);
+}
+
+#menu strong.zakladka {
+  background: var(--niebieski);
+  color: white;
 }
 
 #menu .konto {
   margin-left: auto;
-  color: #555;
+  font-weight: 600;
+  color: var(--tekst-szary);
+}
+
+/* --- Przyciski --- */
+
+button,
+.przycisk {
+  display: inline-block;
+  padding: 10px 18px;
+  border: none;
+  border-radius: 8px;
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  background: var(--niebieski);
+  color: white;
+}
+
+button:hover,
+.przycisk:hover {
+  background: var(--niebieski-ciemny);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.przycisk-jasny {
+  background: var(--niebieski-jasny);
+  color: var(--niebieski-ciemny);
+}
+
+.przycisk-jasny:hover {
+  background: #dae2fd;
+}
+
+.przycisk-czerwony {
+  background: var(--czerwony-jasny);
+  color: var(--czerwony);
+}
+
+.przycisk-czerwony:hover {
+  background: #ffc4bd;
+}
+
+.przycisk-szeroki {
+  width: 100%;
+  padding: 14px;
+  font-size: 15px;
+}
+
+/* --- Pigułki (etykiety) --- */
+
+.pigulka {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--niebieski-jasny);
+  color: var(--niebieski-ciemny);
+}
+
+.pigulka-zielona {
+  background: var(--zielony-jasny);
+  color: var(--zielony);
+}
+
+.pigulka-pomaranczowa {
+  background: var(--pomaranczowy-jasny);
+  color: #783200;
+}
+
+.pigulka-czerwona {
+  background: var(--czerwony-jasny);
+  color: var(--czerwony);
+}
+
+.etykieta {
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pomaranczowy);
+}
+
+/* --- Karty --- */
+
+.karta {
+  background: var(--tlo-karty);
+  border: 1px solid var(--ramka);
+  border-radius: 16px;
+  box-shadow: var(--cien);
+  padding: 24px;
+}
+
+.okruszki {
+  margin-bottom: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tekst-szary);
+}
+
+.okruszki a {
+  color: var(--tekst-szary);
+  text-decoration: none;
+}
+
+.podtytul {
+  max-width: 640px;
+  color: var(--tekst-szary);
+  font-size: 17px;
+}
+
+.komunikat {
+  color: var(--czerwony);
+  font-weight: 600;
+}
+
+/* Kolorowe tła zamiast zdjęć wydarzeń */
+.obraz {
+  position: relative;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #1d4ed8, #6d8bff);
+}
+
+.obraz-1 {
+  background: linear-gradient(135deg, #0037b0, #4f7cff);
+}
+
+.obraz-2 {
+  background: linear-gradient(135deg, #f97316, #ffb690);
+}
+
+.obraz-3 {
+  background: linear-gradient(135deg, #006a48, #4edea3);
+}
+
+/* --- Strona główna --- */
+
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+  margin-bottom: 48px;
+}
+
+.hero h1 {
+  max-width: 720px;
+  font-size: 48px;
+}
+
+.podkreslenie {
+  color: var(--niebieski);
+  text-decoration: underline;
+  text-decoration-color: var(--pomaranczowy);
+  text-decoration-thickness: 4px;
+  text-underline-offset: 6px;
+}
+
+.statystyki {
+  display: flex;
+  gap: 32px;
+}
+
+.statystyki strong {
+  display: block;
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  font-size: 28px;
+  color: var(--niebieski-ciemny);
+}
+
+.statystyki span {
+  font-size: 13px;
+  color: var(--tekst-szary);
+}
+
+.siatka {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.karta-wydarzenia {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.karta-wydarzenia .obraz {
+  height: 140px;
+  border-radius: 0;
+}
+
+.data-kafelek {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  min-width: 52px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: white;
+  text-align: center;
+  line-height: 1.1;
+}
+
+.data-kafelek small {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--pomaranczowy);
+}
+
+.data-kafelek strong {
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  font-size: 22px;
+}
+
+.obraz .pigulka {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: white;
+}
+
+.karta-tresc {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 6px;
+  padding: 18px 20px 20px;
+}
+
+.karta-tresc h3 {
+  margin: 0;
+}
+
+.karta-tresc p {
+  margin: 0;
+  color: var(--tekst-szary);
+  font-size: 14px;
+}
+
+.karta-stopka {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+.karta-stopka span {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--zielony);
+}
+
+/* --- Szczegóły wydarzenia --- */
+
+.uklad-szczegolow {
+  display: grid;
+  grid-template-columns: 1fr 380px;
+  gap: 32px;
+  align-items: start;
+}
+
+.uklad-szczegolow .obraz {
+  height: 220px;
+  margin-bottom: 24px;
+}
+
+.kafelki {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.kafelek {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--tlo-pola);
+}
+
+.kafelek small {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tekst-szary);
+}
+
+.kafelek strong {
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  font-size: 16px;
+}
+
+.naglowek-sekcji {
+  padding-left: 12px;
+  border-left: 4px solid var(--niebieski);
+}
+
+.panel-zapisu {
+  position: sticky;
+  top: 24px;
+  border-top: 4px solid var(--niebieski);
+}
+
+.informacja {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--niebieski-jasny);
+  font-size: 13px;
+  color: var(--tekst-szary);
+}
+
+/* --- Formularze --- */
+
+label {
+  display: block;
+  margin-bottom: 6px;
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--ramka);
+  border-radius: 8px;
+  font: inherit;
+  background: var(--tlo-pola);
+}
+
+input:focus {
+  outline: none;
+  border-color: var(--niebieski);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.2);
+}
+
+.pole {
+  margin-bottom: 16px;
+}
+
+/* --- Logowanie i rejestracja --- */
+
+.ekran-logowania {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 100vh;
+}
+
+.panel-powitalny {
+  padding: 64px;
+  background: linear-gradient(160deg, #2b5ce6, #1d4ed8 60%, #3b3fb6);
+  color: white;
+}
+
+.panel-powitalny .logo {
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  font-size: 22px;
+  font-weight: 800;
+  color: white;
+  text-decoration: none;
+}
+
+.panel-powitalny h1 {
+  margin-top: 64px;
+  font-size: 52px;
+}
+
+.panel-powitalny h1 span {
+  color: #4edea3;
+}
+
+.panel-powitalny p {
+  max-width: 520px;
+  font-size: 17px;
+  color: #dce1ff;
+}
+
+.zaleta {
+  max-width: 560px;
+  margin-top: 16px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.zaleta strong {
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  font-size: 17px;
+}
+
+.zaleta p {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+
+.panel-formularza {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 48px 32px;
+}
+
+.przelacznik {
+  display: flex;
+  gap: 6px;
+  margin: 24px 0 32px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--niebieski-jasny);
+}
+
+.przelacznik a,
+.przelacznik strong {
+  flex: 1;
+  padding: 12px;
+  border-radius: 8px;
+  text-align: center;
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--tekst-szary);
+}
+
+.przelacznik strong {
+  background: white;
+  color: var(--niebieski-ciemny);
+  box-shadow: var(--cien);
+}
+
+/* --- Moje zgłoszenia i historia --- */
+
+.zakladki {
+  display: flex;
+  gap: 12px;
+  margin: 24px 0;
+}
+
+.karta-zgloszenia {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 16px;
+}
+
+.karta-zgloszenia .obraz {
+  width: 96px;
+  height: 96px;
+}
+
+.karta-zgloszenia .srodek {
+  flex: 1;
+  min-width: 260px;
+}
+
+.karta-zgloszenia h3 {
+  margin: 8px 0;
+}
+
+.dane-uczestnika {
+  display: flex;
+  gap: 32px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--tlo-pola);
+}
+
+.dane-uczestnika small {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--tekst-szary);
+}
+
+.akcje {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tabela-przewijana {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th {
+  padding: 12px;
+  text-align: left;
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--tekst-szary);
+  border-bottom: 2px solid var(--ramka);
+}
+
+td {
+  padding: 12px;
+  border-bottom: 1px solid var(--ramka);
+}
+
+.odstep {
+  margin-top: 20px;
+}
+
+/* --- Stopka i powiadomienie --- */
+
+.stopka {
+  padding: 24px;
+  border-top: 1px solid var(--ramka);
+  text-align: center;
+  font-size: 13px;
+  color: var(--tekst-szary);
 }
 
 .powiadomienie {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
-  max-width: 320px;
-  padding: 12px 16px;
-  background: #2e7d32;
+  right: 24px;
+  bottom: 24px;
+  max-width: 340px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: var(--zielony);
   color: white;
-  border-radius: 6px;
+  font-weight: 600;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
 }
 
-table {
-  border-collapse: collapse;
-}
+/* --- Telefony --- */
 
-td,
-th {
-  border: 1px solid #ccc;
-  padding: 4px 8px;
-  text-align: left;
+@media (max-width: 900px) {
+  h1,
+  .hero h1,
+  .panel-powitalny h1 {
+    font-size: 32px;
+  }
+
+  .uklad-szczegolow,
+  .ekran-logowania,
+  .kafelki {
+    grid-template-columns: 1fr;
+  }
+
+  .panel-powitalny {
+    padding: 32px 24px;
+  }
+
+  .panel-powitalny h1 {
+    margin-top: 24px;
+  }
+
+  .zaleta {
+    display: none;
+  }
+
+  .panel-zapisu {
+    position: static;
+  }
 }

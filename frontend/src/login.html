@@ -4,32 +4,61 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Logowanie</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <nav id="menu"></nav>
+    <div class="ekran-logowania">
+      <section class="panel-powitalny">
+        <a class="logo" href="index.html">PoznańStudentEvents</a>
+        <h1>Poznań tętni życiem studenckim. <span>Bądź w centrum wydarzeń.</span></h1>
+        <p>Koncerty, festiwale, mecze i spotkania kół naukowych w jednym miejscu.</p>
 
-    <h1>Logowanie</h1>
-    <p id="komunikat" role="status"></p>
+        <div class="zaleta">
+          <strong>Zapis jednym kliknięciem</strong>
+          <p>Formularz zapisu wypełnia się danymi z Twojego konta.</p>
+        </div>
+        <div class="zaleta">
+          <strong>Wszystkie zgłoszenia w jednym miejscu</strong>
+          <p>Edytuj dane albo anuluj zapis w zakładce „Moje zgłoszenia”.</p>
+        </div>
+        <div class="zaleta">
+          <strong>Pełna historia zmian</strong>
+          <p>Widzisz, kto i kiedy dodał, zmienił lub anulował każde zgłoszenie.</p>
+        </div>
+      </section>
 
-    <p id="juz-zalogowany" hidden>
-      Jesteś już zalogowany. <a href="index.html">Przejdź do listy wydarzeń</a>
-    </p>
+      <main class="panel-formularza">
+        <p class="okruszki"><a href="index.html">← Wróć do listy wydarzeń</a></p>
 
-    <form id="formularz" hidden>
-      <p>
-        <label for="email">E-mail:</label>
-        <input id="email" type="email" maxlength="255"
-               autocomplete="username" required />
-      </p>
-      <p>
-        <label for="haslo">Hasło:</label>
-        <input id="haslo" type="password" maxlength="128"
-               autocomplete="current-password" required />
-      </p>
-      <button id="zaloguj" type="submit">Zaloguj się</button>
-      <p>Nie masz konta? <a href="register.html">Załóż je</a></p>
-    </form>
+        <div class="przelacznik">
+          <strong>Logowanie</strong>
+          <a href="register.html">Załóż konto</a>
+        </div>
+
+        <h2>Witaj ponownie!</h2>
+        <p class="podtytul">Zaloguj się, aby zapisywać się na wydarzenia.</p>
+        <p id="komunikat" class="komunikat" role="status"></p>
+
+        <p id="juz-zalogowany" class="informacja" hidden>
+          Jesteś już zalogowany. <a href="index.html">Przejdź do listy wydarzeń</a>
+        </p>
+
+        <form id="formularz" hidden>
+          <div class="pole">
+            <label for="email">E-mail</label>
+            <input id="email" type="email" maxlength="255"
+                   autocomplete="username" required />
+          </div>
+          <div class="pole">
+            <label for="haslo">Hasło</label>
+            <input id="haslo" type="password" maxlength="128"
+                   autocomplete="current-password" required />
+          </div>
+          <button id="zaloguj" class="przycisk-szeroki" type="submit">Zaloguj się</button>
+        </form>
+      </main>
+    </div>
 
     <script src="app.js"></script>
     <script>
@@ -47,8 +76,7 @@
       if (noweKonto) {
         sessionStorage.removeItem("nowe_konto");
         document.getElementById("email").value = noweKonto;
-        komunikat.textContent =
-          "Konto zostało założone. Zaloguj się, aby korzystać z serwisu.";
+        pokazPowiadomienie("Konto zostało założone. Zaloguj się, aby korzystać z serwisu.");
       }
 
       formularz.addEventListener("submit", async (event) => {

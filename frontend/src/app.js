@@ -44,44 +44,81 @@ async function api(sciezka, metoda = "GET", dane = null) {
   return wynik;
 }
 
+function utworz(tag, klasa, tekst) {
+  const element = document.createElement(tag);
+  if (klasa) {
+    element.className = klasa;
+  }
+  if (tekst !== undefined) {
+    element.textContent = tekst;
+  }
+  return element;
+}
+
+function dataIGodzina(tekst) {
+  return new Date(tekst).toLocaleString("pl-PL", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function kafelekDaty(tekst) {
+  const data = new Date(tekst);
+  const kafelek = utworz("div", "data-kafelek");
+  kafelek.appendChild(utworz("small", "", data.toLocaleString("pl-PL", { month: "short" })));
+  kafelek.appendChild(utworz("strong", "", data.getDate()));
+  return kafelek;
+}
+
 function dodajLink(menu, adres, tekst) {
   const aktualnaStrona = window.location.pathname.split("/").pop() || "index.html";
 
   if (adres === aktualnaStrona) {
-    const biezaca = document.createElement("strong");
-    biezaca.textContent = tekst;
-    menu.appendChild(biezaca);
+    menu.appendChild(utworz("strong", "zakladka", tekst));
     return;
   }
 
-  const link = document.createElement("a");
+  const link = utworz("a", "zakladka", tekst);
   link.href = adres;
-  link.textContent = tekst;
   menu.appendChild(link);
 }
 
 async function pokazMenu() {
   const menu = document.getElementById("menu");
+  if (!menu) {
+    return;
+  }
   menu.textContent = "";
+
+  const logo = utworz("a", "logo", "Poznań");
+  logo.href = "index.html";
+  logo.appendChild(utworz("span", "", "StudentEvents"));
+  menu.appendChild(logo);
 
   dodajLink(menu, "index.html", "Wydarzenia");
 
   if (!czyZalogowany()) {
+    const konto = utworz("span", "konto");
+    menu.appendChild(konto);
     dodajLink(menu, "login.html", "Zaloguj się");
-    dodajLink(menu, "register.html", "Załóż konto");
+
+    const rejestracja = utworz("a", "przycisk", "Załóż konto");
+    rejestracja.href = "register.html";
+    menu.appendChild(rejestracja);
     return;
   }
 
   dodajLink(menu, "registrations.html", "Moje zgłoszenia");
   dodajLink(menu, "history.html", "Historia zmian");
 
-  const konto = document.createElement("span");
-  konto.className = "konto";
+  const konto = utworz("span", "konto");
   menu.appendChild(konto);
 
-  const wyloguj = document.createElement("button");
+  const wyloguj = utworz("button", "przycisk-jasny", "Wyloguj się");
   wyloguj.type = "button";
-  wyloguj.textContent = "Wyloguj się";
   wyloguj.addEventListener("click", () => {
     sessionStorage.removeItem("access_token");
     zapamietajPowiadomienie("Wylogowano.");
@@ -91,17 +128,15 @@ async function pokazMenu() {
 
   try {
     const user = await api("/api/auth/me");
-    konto.textContent = `Zalogowany: ${user.name}`;
+    konto.textContent = user.name;
   } catch {
     konto.textContent = "";
   }
 }
 
 function pokazPowiadomienie(tekst) {
-  const okno = document.createElement("div");
-  okno.className = "powiadomienie";
+  const okno = utworz("div", "powiadomienie", tekst);
   okno.setAttribute("role", "status");
-  okno.textContent = tekst;
   document.body.appendChild(okno);
   setTimeout(() => okno.remove(), 4000);
 }

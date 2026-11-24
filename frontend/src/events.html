@@ -4,47 +4,78 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Szczegóły wydarzenia</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <nav id="menu"></nav>
 
-    <p><a href="index.html">← Wróć do listy wydarzeń</a></p>
-    <h1 id="tytul">Szczegóły wydarzenia</h1>
-    <p id="komunikat" role="status">Ładowanie...</p>
+    <main class="kontener">
+      <p class="okruszki">
+        <a href="index.html">Wydarzenia</a> / <span id="okruszek">Szczegóły</span>
+      </p>
+      <p id="komunikat" class="komunikat" role="status">Ładowanie...</p>
 
-    <div id="szczegoly" hidden>
-      <p id="termin"></p>
-      <p id="miejsce"></p>
-      <p id="limit"></p>
-      <p id="opis"></p>
+      <div id="szczegoly" class="uklad-szczegolow" hidden>
+        <div>
+          <section class="karta">
+            <div id="obraz" class="obraz">
+              <span id="lokalizacja" class="pigulka"></span>
+            </div>
+            <h1 id="tytul"></h1>
+            <div class="kafelki">
+              <div class="kafelek"><small>Data i godzina</small><strong id="termin"></strong></div>
+              <div class="kafelek"><small>Lokalizacja</small><strong id="miejsce"></strong></div>
+              <div class="kafelek"><small>Limit miejsc</small><strong id="limit"></strong></div>
+            </div>
+          </section>
 
-      <h2>Zapis na wydarzenie</h2>
+          <section class="karta odstep">
+            <h2 class="naglowek-sekcji">O wydarzeniu</h2>
+            <p id="opis"></p>
+          </section>
+        </div>
 
-      <div id="niezalogowany" hidden>
-        <p>Aby zapisać się na wydarzenie, zaloguj się na swoje konto.</p>
-        <button id="przejdz-logowanie" type="button">Zaloguj się</button>
-        <button id="przejdz-rejestracja" type="button">Załóż konto</button>
+        <aside class="karta panel-zapisu">
+          <span class="pigulka pigulka-zielona">Rejestracja aktywna</span>
+          <h2 class="odstep">Zapisz się na wydarzenie</h2>
+
+          <div id="niezalogowany" hidden>
+            <p>Aby zapisać się na wydarzenie, zaloguj się na swoje konto.</p>
+            <div class="akcje">
+              <button id="przejdz-logowanie" type="button">Zaloguj się</button>
+              <button id="przejdz-rejestracja" class="przycisk-jasny" type="button">Załóż konto</button>
+            </div>
+          </div>
+
+          <form id="formularz" hidden>
+            <div class="pole">
+              <label for="imie">Imię i nazwisko</label>
+              <input id="imie" type="text" maxlength="100" required />
+            </div>
+            <div class="pole">
+              <label for="email">E-mail</label>
+              <input id="email" type="email" maxlength="255" required />
+            </div>
+            <button id="zapisz" class="przycisk-szeroki" type="submit">Zatwierdź zapis na wydarzenie</button>
+            <p class="informacja">
+              Po zapisie zgłoszenie pojawi się w zakładce „Moje zgłoszenia”, gdzie możesz
+              edytować dane albo anulować zapis.
+            </p>
+          </form>
+
+          <div id="zapisany" hidden>
+            <p class="informacja" id="opis-zapisu"></p>
+            <div class="akcje odstep">
+              <button id="anuluj" class="przycisk-czerwony" type="button">Anuluj zapis</button>
+              <a class="przycisk przycisk-jasny" href="registrations.html">Moje zgłoszenia</a>
+            </div>
+          </div>
+        </aside>
       </div>
+    </main>
 
-      <form id="formularz" hidden>
-        <p>
-          <label for="imie">Imię:</label>
-          <input id="imie" type="text" maxlength="100" required />
-        </p>
-        <p>
-          <label for="email">E-mail:</label>
-          <input id="email" type="email" maxlength="255" required />
-        </p>
-        <button id="zapisz" type="submit">Zapisz się</button>
-      </form>
-
-      <div id="zapisany" hidden>
-        <p id="opis-zapisu"></p>
-        <button id="anuluj" type="button">Anuluj zapis</button>
-        <a href="registrations.html">Przejdź do moich zgłoszeń</a>
-      </div>
-    </div>
+    <footer class="stopka">© 2026 PoznańStudentEvents · projekt „Wydarzenia i zapisy”</footer>
 
     <script src="app.js"></script>
     <script>
@@ -69,13 +100,14 @@
         try {
           const e = await api(`/api/events/${encodeURIComponent(eventId)}`);
 
+          document.title = e.title;
+          document.getElementById("okruszek").textContent = e.title;
+          document.getElementById("obraz").classList.add(`obraz-${e.id % 4}`);
+          document.getElementById("lokalizacja").textContent = e.location;
           document.getElementById("tytul").textContent = e.title;
-          document.getElementById("termin").textContent =
-            "Termin: " + e.starts_at.replace("T", " ").slice(0, 16);
-          document.getElementById("miejsce").textContent =
-            `Miejsce: ${e.location}, ${e.address}, ${e.city}`;
-          document.getElementById("limit").textContent =
-            "Limit miejsc: " + e.capacity;
+          document.getElementById("termin").textContent = dataIGodzina(e.starts_at);
+          document.getElementById("miejsce").textContent = `${e.location}, ${e.address}, ${e.city}`;
+          document.getElementById("limit").textContent = e.capacity;
           document.getElementById("opis").textContent = e.description;
 
           komunikat.textContent = "";

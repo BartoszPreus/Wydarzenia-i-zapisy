@@ -4,41 +4,70 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Rejestracja</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <nav id="menu"></nav>
+    <div class="ekran-logowania">
+      <section class="panel-powitalny">
+        <a class="logo" href="index.html">PoznańStudentEvents</a>
+        <h1>Poznań tętni życiem studenckim. <span>Bądź w centrum wydarzeń.</span></h1>
+        <p>Załóż konto, aby zapisywać się na wydarzenia i zarządzać swoimi zgłoszeniami.</p>
 
-    <h1>Załóż konto</h1>
-    <p id="komunikat" role="status"></p>
+        <div class="zaleta">
+          <strong>Bezpieczne konto</strong>
+          <p>Hasło jest przechowywane wyłącznie jako hash Argon2.</p>
+        </div>
+        <div class="zaleta">
+          <strong>Wszystkie zgłoszenia w jednym miejscu</strong>
+          <p>Edytuj dane albo anuluj zapis w zakładce „Moje zgłoszenia”.</p>
+        </div>
+        <div class="zaleta">
+          <strong>Pełna historia zmian</strong>
+          <p>Widzisz, kto i kiedy dodał, zmienił lub anulował każde zgłoszenie.</p>
+        </div>
+      </section>
 
-    <p id="juz-zalogowany" hidden>
-      Jesteś już zalogowany. <a href="index.html">Przejdź do listy wydarzeń</a>
-    </p>
+      <main class="panel-formularza">
+        <p class="okruszki"><a href="index.html">← Wróć do listy wydarzeń</a></p>
 
-    <form id="rejestracja" hidden>
-      <p>
-        <label for="nowe-imie">Imię:</label>
-        <input id="nowe-imie" type="text" maxlength="100" required />
-      </p>
-      <p>
-        <label for="nowy-email">E-mail:</label>
-        <input id="nowy-email" type="email" maxlength="255"
-               autocomplete="username" required />
-      </p>
-      <p>
-        <label for="nowe-haslo">Hasło (min. 15 znaków):</label>
-        <input id="nowe-haslo" type="password" minlength="15" maxlength="128"
-               autocomplete="new-password" required />
-      </p>
-      <p>
-        <label for="powtorz-haslo">Powtórz hasło:</label>
-        <input id="powtorz-haslo" type="password" minlength="15" maxlength="128"
-               autocomplete="new-password" required />
-      </p>
-      <button id="zaloz" type="submit">Załóż konto</button>
-      <p>Masz już konto? <a href="login.html">Zaloguj się</a></p>
-    </form>
+        <div class="przelacznik">
+          <a href="login.html">Logowanie</a>
+          <strong>Załóż konto</strong>
+        </div>
+
+        <h2>Dołącz do nas!</h2>
+        <p class="podtytul">Wystarczy imię, e-mail i hasło.</p>
+        <p id="komunikat" class="komunikat" role="status"></p>
+
+        <p id="juz-zalogowany" class="informacja" hidden>
+          Jesteś już zalogowany. <a href="index.html">Przejdź do listy wydarzeń</a>
+        </p>
+
+        <form id="rejestracja" hidden>
+          <div class="pole">
+            <label for="nowe-imie">Imię</label>
+            <input id="nowe-imie" type="text" maxlength="100" required />
+          </div>
+          <div class="pole">
+            <label for="nowy-email">E-mail</label>
+            <input id="nowy-email" type="email" maxlength="255"
+                   autocomplete="username" required />
+          </div>
+          <div class="pole">
+            <label for="nowe-haslo">Hasło (min. 15 znaków)</label>
+            <input id="nowe-haslo" type="password" minlength="15" maxlength="128"
+                   autocomplete="new-password" required />
+          </div>
+          <div class="pole">
+            <label for="powtorz-haslo">Powtórz hasło</label>
+            <input id="powtorz-haslo" type="password" minlength="15" maxlength="128"
+                   autocomplete="new-password" required />
+          </div>
+          <button id="zaloz" class="przycisk-szeroki" type="submit">Załóż konto</button>
+        </form>
+      </main>
+    </div>
 
     <script src="app.js"></script>
     <script>
