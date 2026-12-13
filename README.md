@@ -4,7 +4,7 @@ Projekt na przedmiot Metody Wirtualizacji. Aplikacja pozwala założyć konto, z
 
 ## Architektura
 
-Aplikacja składa się z trzech usług uruchamianych przez Docker Compose:
+Aplikacja składa się z trzech usług uruchamianych przez Docker Compose (plus dwóch usług monitoringu opisanych w sekcji [Monitoring](#monitoring-prometheus--grafana)):
 
 ```text
  przeglądarka
@@ -36,6 +36,10 @@ Projekt ma domyślną konfigurację w `compose.yaml` i można go uruchomić bez 
 | `POSTGRES_USER` | `wydarzenia` |
 | `POSTGRES_PASSWORD` | `12345` |
 | `JWT_SECRET` | Losowy klucz generowany przy starcie backendu |
+| `PROMETHEUS_PORT` | `9090` |
+| `GRAFANA_PORT` | `3000` |
+| `GRAFANA_USER` | `admin` |
+| `GRAFANA_PASSWORD` | `admin` |
 
 Aby użyć własnej konfiguracji, przed pierwszym uruchomieniem opcjonalnie skopiuj plik przykładowy:
 
@@ -69,6 +73,9 @@ Adresy:
 
 - Frontend: http://localhost:8080
 - Lista wydarzeń w API: http://localhost:8000/api/events
+- Metryki backendu: http://localhost:8000/metrics
+- Prometheus: http://localhost:9090
+- Grafana: http://localhost:3000 (login i hasło z `.env`, domyślnie `admin` / `admin`)
 
 Zatrzymanie projektu z zachowaniem danych:
 
@@ -350,6 +357,27 @@ Wspólny kod stron jest w `app.js` (adres API, funkcja `api()` wysyłająca żą
 3. Healthcheck backendu wywołuje `/health`, który sprawdza połączenie z bazą i odczyt tabel aplikacji. Odpowiedź `503` oznacza nieudaną próbę; po pięciu kolejnych nieudanych próbach backend ma status `unhealthy`.
 4. Frontend startuje po uzyskaniu przez backend statusu `healthy`.
 
+## Monitoring (Prometheus + Grafana)
+
+```text
+ [backend] /metrics  <-- co 5 s pobiera -- [prometheus]  <-- zapytania -- [grafana]
+```
+
+- **backend** wystawia `/metrics` (biblioteka `prometheus-fastapi-instrumentator`): liczbę żądań dla każdego endpointu z metodą i kodem odpowiedzi (`http_requests_total`) oraz czasy odpowiedzi (`http_request_duration_seconds`). Do tego własny licznik prób logowania `app_login_attempts_total` z etykietą `result` (`success` / `failure`). Żądania do `/metrics` i `/health` nie są liczone, żeby nie zaśmiecały wykresów.
+- **prometheus** (`prom/prometheus:v3.5.0`) co 5 sekund pobiera metryki z `backend:8000` przez sieć `app_net`. Konfiguracja: `monitoring/prometheus.yml`. Stan celu widać na http://localhost:9090/targets (`backend` ma status `UP`).
+- **grafana** (`grafana/grafana:12.1.1`) wczytuje źródło danych i dashboard automatycznie z plików w `monitoring/grafana/`, więc po uruchomieniu nie trzeba nic klikać.
+
+Dashboard „Wydarzenia i zapisy” (http://localhost:3000/d/wydarzenia) ma 4 panele:
+
+| Panel | Zapytanie PromQL |
+|---|---|
+| Żądania na sekundę (per endpoint) | `sum by (method, handler) (rate(http_requests_total[1m]))` |
+| Kody odpowiedzi (na sekundę) | `sum by (status) (rate(http_requests_total[1m]))` |
+| Czas odpowiedzi – 95. percentyl | `histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[1m])))` |
+| Próby logowania (łącznie od startu backendu) | `sum by (result) (app_login_attempts_total)` |
+
+Metryki są trzymane w pamięci backendu i Prometheusa, więc po `docker compose down` wykresy zaczynają się od zera.
+
 ## Scenariusz sprawdzenia
 
 1. `docker compose up -d --build`, a następnie `docker compose ps`: `db` i `backend` mają status `healthy`.
@@ -359,6 +387,7 @@ Wspólny kod stron jest w `app.js` (adres API, funkcja `api()` wysyłająca żą
 5. W „Moje zgłoszenia” edytować dane zgłoszenia, a następnie je anulować.
 6. W „Historia zmian” widoczne są wpisy „zapis na wydarzenie”, „edycja danych” i „anulowanie (archiwum)” z autorem, czasem oraz danymi przed i po zmianie.
 7. `docker compose down` i ponowne `docker compose up -d`: dane i historia są zachowane.
+8. Na http://localhost:3000/d/wydarzenia (Grafana) widać ruch z poprzednich kroków, kody odpowiedzi i próby logowania.
 
 ## Wykorzystanie AI
 

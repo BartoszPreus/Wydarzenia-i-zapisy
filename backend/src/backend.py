@@ -10,6 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import InvalidTokenError
+from prometheus_client import Counter
+from prometheus_fastapi_instrumentator import Instrumentator
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pwdlib import PasswordHash
@@ -83,6 +85,19 @@ app.add_middleware(
     allow_origins=["*"],
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Content-Type", "Authorization"],
+)
+
+# --- Metryki dla Prometheusa (moduł 3) ---
+
+Instrumentator(
+    should_group_status_codes=False,
+    excluded_handlers=["/metrics", "/health"],
+).instrument(app).expose(app, include_in_schema=False)
+
+LOGIN_ATTEMPTS = Counter(
+    "app_login_attempts_total",
+    "Liczba prób logowania",
+    ["result"],
 )
 
 
@@ -229,12 +244,13 @@ def login_user(data: UserLogin):
     )
     password_valid = password_hasher.verify(data.password, stored_hash)
     if user is None or not password_valid:
+        LOGIN_ATTEMPTS.labels(result="failure").inc()
         raise HTTPException(
             status_code=401,
             detail="Nieprawidłowy email lub hasło",
             headers={"WWW-Authenticate": "Bearer"},
         )
-
+    LOGIN_ATTEMPTS.labels(result="success").inc()
     token = jwt.encode(
         {
             "sub": str(user["id"]),
