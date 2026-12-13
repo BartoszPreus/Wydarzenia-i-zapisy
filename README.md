@@ -4,7 +4,7 @@ Projekt na przedmiot Metody Wirtualizacji. Aplikacja pozwala założyć konto, z
 
 ## Architektura
 
-Aplikacja składa się z trzech usług uruchamianych przez Docker Compose (plus dwóch usług monitoringu opisanych w sekcji [Monitoring](#monitoring-prometheus--grafana)):
+Aplikacja składa się z czterech usług uruchamianych przez Docker Compose (plus dwóch usług monitoringu opisanych w sekcji [Monitoring](#monitoring-prometheus--grafana)):
 
 ```text
  przeglądarka
@@ -15,7 +15,8 @@ Aplikacja składa się z trzech usług uruchamianych przez Docker Compose (plus 
      |  /api/...   -> reverse proxy, ruch rozdzielany po kolei między kopie backendu
      v
  [backend x3: FastAPI + uvicorn] -- obraz z backend/Dockerfile
-     |  sieć app_net (host "db", port 5432)
+     |  sieć app_net
+     +--> [redis: redis:8.2-alpine] -- cache listy wydarzeń, liczniki nieudanych logowań
      v
  [db: postgres:17] -- wolumen db_data
 ```
@@ -23,6 +24,7 @@ Aplikacja składa się z trzech usług uruchamianych przez Docker Compose (plus 
 - **frontend**: nginx, który serwuje statyczne strony HTML/JavaScript (port `8080`) i przekazuje żądania `/api/...`, `/health` oraz `/docs` do backendu (konfiguracja `frontend/nginx.conf`). Strony i API są pod jednym adresem, więc przeglądarka nie wysyła zapytań CORS.
 - **backend**: API w FastAPI uruchamiane w kilku kopiach (domyślnie 3). Port backendu nie jest publikowany na zewnątrz, dostęp jest tylko przez nginx. Łączy się z bazą przez sieć Compose pod nazwą hosta `db`.
 - **db**: oficjalny obraz `postgres:17`. Port bazy nie jest publikowany na zewnątrz. Dane są trwałe dzięki nazwanemu wolumenowi `db_data`.
+- **redis**: oficjalny obraz `redis:8.2-alpine`, wspólny dla wszystkich kopii backendu. Trzyma tylko dane tymczasowe (cache i liczniki), dlatego nie ma wolumenu. Port nie jest publikowany na zewnątrz.
 - Wszystkie usługi należą do jawnie zdefiniowanej sieci `app_net` (driver `bridge`).
 - Kolejność startu wymuszają healthchecki i `depends_on: condition: service_healthy`.
 
@@ -38,6 +40,9 @@ Projekt ma domyślną konfigurację w `compose.yaml` i można go uruchomić bez 
 | `JWT_SECRET` | `lokalny-klucz-jwt-do-zmiany-w-pliku-env` (wspólny dla wszystkich kopii backendu) |
 | `FRONTEND_PORT` | `8080` |
 | `BACKEND_REPLICAS` | `3` |
+| `EVENTS_CACHE_SECONDS` | `30` |
+| `LOGIN_MAX_ATTEMPTS` | `5` |
+| `LOGIN_BLOCK_SECONDS` | `60` |
 | `PROMETHEUS_PORT` | `9090` |
 | `GRAFANA_PORT` | `3000` |
 | `GRAFANA_USER` | `admin` |
@@ -183,9 +188,9 @@ Błędy: `400` przy niepoprawnych danych, `409` gdy konto z takim adresem email 
 
 Poprawne logowanie zwraca `200` oraz pola `access_token` i `token_type`. Token JWT jest ważny przez 30 minut.
 
-Błędy: `400` przy niepoprawnej strukturze danych lub formacie emaila, `401` przy nieprawidłowym emailu lub haśle.
+Błędy: `400` przy niepoprawnej strukturze danych lub formacie emaila, `401` przy nieprawidłowym emailu lub haśle, `429` po 5 nieudanych próbach dla tego samego emaila (blokada na 60 sekund, także dla poprawnego hasła).
 
-Klucz podpisujący można ustawić przez zmienną `JWT_SECRET`. Domyślnie jest losowany przy starcie backendu, więc restart backendu wymaga ponownego logowania.
+Klucz podpisujący ustawia zmienna `JWT_SECRET`. Wszystkie kopie backendu używają tego samego klucza, więc token działa niezależnie od tego, która kopia obsłuży żądanie.
 
 ### Dane zalogowanego użytkownika
 
@@ -355,7 +360,7 @@ Wspólny kod stron jest w `app.js` (adres API, funkcja `api()` wysyłająca żą
 ## Healthchecki i kolejność uruchamiania
 
 1. PostgreSQL uzyskuje status `healthy` po poprawnym sprawdzeniu przez `pg_isready` przez TCP (`-h 127.0.0.1`), czyli dopiero po zakończeniu inicjalizacji bazy.
-2. Backend startuje po uzyskaniu gotowości przez bazę.
+2. Backend startuje po uzyskaniu gotowości przez bazę i Redis (healthcheck Redisa: `redis-cli ping`).
 3. Healthcheck backendu wywołuje `/health`, który sprawdza połączenie z bazą i odczyt tabel aplikacji. Odpowiedź `503` oznacza nieudaną próbę; po pięciu kolejnych nieudanych próbach backend ma status `unhealthy`.
 4. Frontend startuje po uzyskaniu przez backend statusu `healthy`.
 
@@ -408,6 +413,21 @@ docker compose logs backend | Select-String "GET /api/events" | ForEach-Object {
 
 Ten sam rozkład widać w Grafanie, w panelu „Żądania na sekundę – podział na kopie backendu”.
 
+## Redis (cache i limit prób logowania)
+
+Redis jest wspólny dla wszystkich kopii backendu, więc cache i liczniki działają tak samo, niezależnie od tego, która kopia obsłuży żądanie.
+
+- **Cache listy wydarzeń**: `GET /api/events` najpierw sprawdza klucz `events` w Redisie. Jeśli go nie ma, pobiera listę z PostgreSQL i zapisuje ją w Redisie na `EVENTS_CACHE_SECONDS` (domyślnie 30 s).
+- **Limit prób logowania**: każda nieudana próba zwiększa licznik `login_failures:<email>`, który wygasa po `LOGIN_BLOCK_SECONDS` (domyślnie 60 s) od pierwszej nieudanej próby. Po `LOGIN_MAX_ATTEMPTS` (domyślnie 5) nieudanych próbach logowanie na ten email zwraca `429`, także przy poprawnym haśle. Poprawne logowanie zeruje licznik.
+
+Podgląd kluczy i czasu ich wygaśnięcia:
+
+```powershell
+docker compose exec redis redis-cli KEYS "*"
+docker compose exec redis redis-cli TTL events
+```
+
+Wartość `-2` oznacza, że klucz nie istnieje (cache wygasł albo nikt jeszcze nie pobrał listy).
 
 ## Scenariusz sprawdzenia
 
@@ -420,6 +440,7 @@ Ten sam rozkład widać w Grafanie, w panelu „Żądania na sekundę – podzia
 7. `docker compose down` i ponowne `docker compose up -d`: dane i historia są zachowane.
 8. Na http://localhost:3000/d/wydarzenia (Grafana) widać ruch z poprzednich kroków, kody odpowiedzi i próby logowania.
 9. Test obciążeniowy z sekcji „Skalowanie”: `Failed requests: 0`, a w logach i w Grafanie ruch rozłożony równo między kopie backendu.
+10. Sześć razy wpisać złe hasło do jednego konta: piąta próba kończy się `401`, szósta `429` („Za dużo nieudanych prób logowania”). Po minucie można zalogować się ponownie.
 
 ## Wykorzystanie AI
 

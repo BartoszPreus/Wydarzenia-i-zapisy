@@ -158,6 +158,22 @@ def test_logowanie_zle_haslo_401():
     assert response.status_code == 401
 
 
+def test_logowanie_za_duzo_prob_429():
+    user = zaloz_konto()
+    for _ in range(backend.LOGIN_MAX_ATTEMPTS):
+        response = client.post(
+            "/api/auth/login",
+            json={"email": user["email"], "password": "ZleHasloZleHaslo123"},
+        )
+        assert response.status_code == 401
+
+    response = client.post(
+        "/api/auth/login",
+        json={"email": user["email"], "password": HASLO},
+    )
+    assert response.status_code == 429
+
+
 # ---------- GET /api/auth/me ----------
 
 def test_me_200():
