@@ -75,6 +75,22 @@
           "legendFormat": "{{instance}}"
         }
       ]
+    },
+    {
+      "id": 6,
+      "title": "Alerty bezpieczeństwa – zgadywanie haseł",
+      "type": "table",
+      "gridPos": { "x": 0, "y": 24, "w": 24, "h": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "postgres" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT created_at AS \"Kiedy\", email AS \"Email\", user_id AS \"Id konta\", failed_attempts AS \"Nieudane próby\" FROM alerts ORDER BY created_at DESC LIMIT 20"
+        }
+      ]
     }
   ]
 }

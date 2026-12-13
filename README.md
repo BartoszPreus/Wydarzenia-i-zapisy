@@ -336,6 +336,7 @@ Tabele i powiązania:
 - `events`: wydarzenia.
 - `users`: konta użytkowników (hasło jako hash Argon2, unikalny email).
 - `registrations`: zgłoszenia na wydarzenia. Każde zgłoszenie jest powiązane z wydarzeniem (`event_id`) i z kontem (`user_id`). Oba pola są obowiązkowe, więc baza nie przyjmie zgłoszenia bez konta. Kolumna `deleted_at` oznacza zgłoszenie anulowane (archiwum).
+- `alerts`: alerty bezpieczeństwa (moduł alertów). Zapisuje rodzaj alertu (`alert_type`), email, którego dotyczył, liczbę nieudanych prób i czas. Kolumna `user_id` wskazuje konto (klucz obcy do `users`) i jest pusta, gdy próbowano logować się na email, którego nie ma w bazie.
 - `history`: historia zmian. Wpis jest powiązany kluczem obcym z zasobem, którego dotyczy (`registration_id` albo `target_user_id`, dokładnie jedno z nich), oraz z kontem, które wykonało zmianę (`actor_user_id`). Zapisuje operację (`action`: `created`, `updated`, `deleted`), czas (`changed_at`) oraz dane przed i po zmianie (`old_data`, `new_data` w formacie JSONB).
 
 Częściowy unikalny indeks na `registrations (event_id, user_id) WHERE deleted_at IS NULL` pozwala na jeden aktywny zapis użytkownika na wydarzenie. Po anulowaniu można zapisać się ponownie.
@@ -372,17 +373,18 @@ Wspólny kod stron jest w `app.js` (adres API, funkcja `api()` wysyłająca żą
 
 - **backend** wystawia `/metrics` (biblioteka `prometheus-fastapi-instrumentator`): liczbę żądań dla każdego endpointu z metodą i kodem odpowiedzi (`http_requests_total`) oraz czasy odpowiedzi (`http_request_duration_seconds`). Do tego własny licznik prób logowania `app_login_attempts_total` z etykietą `result` (`success` / `failure`). Żądania do `/metrics` i `/health` nie są liczone, żeby nie zaśmiecały wykresów.
 - **prometheus** (`prom/prometheus:v3.5.0`) co 5 sekund pobiera metryki z każdej kopii backendu osobno: adresy kopii odczytuje z DNS Dockera (`dns_sd_configs`, nazwa `backend`). Konfiguracja: `monitoring/prometheus.yml`. Stan celów widać na http://localhost:9090/targets (każda kopia ma status `UP`). `/metrics` jest dostępne tylko wewnątrz sieci `app_net`, nginx go nie przekazuje.
-- **grafana** (`grafana/grafana:12.1.1`) wczytuje źródło danych i dashboard automatycznie z plików w `monitoring/grafana/`, więc po uruchomieniu nie trzeba nic klikać.
+- **grafana** (`grafana/grafana:12.1.1`) wczytuje źródła danych (Prometheus i PostgreSQL) oraz dashboard automatycznie z plików w `monitoring/grafana/`, więc po uruchomieniu nie trzeba nic klikać. Dane logowania do bazy dostaje przez zmienne środowiskowe z `compose.yaml`, więc w plikach konfiguracyjnych nie ma hasła.
 
-Dashboard „Wydarzenia i zapisy” (http://localhost:3000/d/wydarzenia) ma 5 paneli:
+Dashboard „Wydarzenia i zapisy” (http://localhost:3000/d/wydarzenia) ma 6 paneli:
 
-| Panel | Zapytanie PromQL |
+| Panel | Zapytanie |
 |---|---|
 | Żądania na sekundę (per endpoint) | `sum by (method, handler) (rate(http_requests_total[1m]))` |
 | Kody odpowiedzi (na sekundę) | `sum by (status) (rate(http_requests_total[1m]))` |
 | Czas odpowiedzi – 95. percentyl | `histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[1m])))` |
 | Próby logowania (łącznie od startu backendu) | `sum by (result) (app_login_attempts_total)` |
 | Żądania na sekundę – podział na kopie backendu | `sum by (instance) (rate(http_requests_total[1m]))` |
+| Alerty bezpieczeństwa – zgadywanie haseł (tabela, źródło PostgreSQL) | `SELECT ... FROM alerts ORDER BY created_at DESC LIMIT 20` |
 
 Metryki są trzymane w pamięci backendu i Prometheusa, więc po `docker compose down` wykresy zaczynają się od zera.
 
@@ -429,6 +431,21 @@ docker compose exec redis redis-cli TTL events
 
 Wartość `-2` oznacza, że klucz nie istnieje (cache wygasł albo nikt jeszcze nie pobrał listy).
 
+## Alerty (wykrywanie zgadywania haseł)
+
+- **Strumień zdarzeń**: nieudane logowania. Każde zwiększa licznik `login_failures:<email>` w Redisie.
+- **Reguła progowa**: `LOGIN_MAX_ATTEMPTS` (domyślnie 5) nieudanych prób na jeden email w ciągu `LOGIN_BLOCK_SECONDS` (domyślnie 60 s). Reguła działa dokładnie przy osiągnięciu progu, czyli w chwili rozpoczęcia blokady, więc jedna seria prób daje jeden alert. Kolejne próby są odrzucane kodem `429` bez sprawdzania hasła.
+- **Zapis alertu**: wiersz w tabeli `alerts` (typ `login_bruteforce`, email, id konta albo `NULL`, liczba prób, czas).
+- **Widok**: tabela „Alerty bezpieczeństwa – zgadywanie haseł” w Grafanie (źródło danych PostgreSQL, 20 najnowszych alertów).
+
+Podgląd alertów w bazie:
+
+```powershell
+docker compose exec db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -c \"SELECT * FROM alerts ORDER BY id DESC\"'
+```
+
+Tabela jest tworzona przez `database/init.sql`. W istniejącej bazie trzeba ją utworzyć od nowa poleceniem `docker compose down -v` (usuwa dane).
+
 ## Scenariusz sprawdzenia
 
 1. `docker compose up -d --build`, a następnie `docker compose ps`: `db` i trzy kopie `backend` mają status `healthy`.
@@ -441,6 +458,7 @@ Wartość `-2` oznacza, że klucz nie istnieje (cache wygasł albo nikt jeszcze 
 8. Na http://localhost:3000/d/wydarzenia (Grafana) widać ruch z poprzednich kroków, kody odpowiedzi i próby logowania.
 9. Test obciążeniowy z sekcji „Skalowanie”: `Failed requests: 0`, a w logach i w Grafanie ruch rozłożony równo między kopie backendu.
 10. Sześć razy wpisać złe hasło do jednego konta: piąta próba kończy się `401`, szósta `429` („Za dużo nieudanych prób logowania”). Po minucie można zalogować się ponownie.
+11. W Grafanie, w tabeli „Alerty bezpieczeństwa – zgadywanie haseł”, widać alert z kroku 10 (email, id konta, 5 nieudanych prób, czas).
 
 ## Wykorzystanie AI
 

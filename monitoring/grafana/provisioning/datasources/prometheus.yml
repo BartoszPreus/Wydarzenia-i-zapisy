@@ -7,3 +7,14 @@ datasources:
     access: proxy
     url: http://prometheus:9090
     isDefault: true
+
+  - name: PostgreSQL
+    uid: postgres
+    type: grafana-postgresql-datasource
+    url: db:5432
+    user: $POSTGRES_USER
+    jsonData:
+      database: $POSTGRES_DB
+      sslmode: disable
+    secureJsonData:
+      password: $POSTGRES_PASSWORD

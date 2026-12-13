@@ -145,6 +145,17 @@ def add_history(conn, action, actor_user_id, registration_id=None,
     )
 
 
+def add_login_alert(email, user, failed_attempts):
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO alerts (alert_type, email, user_id, failed_attempts)
+            VALUES ('login_bruteforce', %s, %s, %s)
+            """,
+            (email, user["id"] if user is not None else None, failed_attempts),
+        )
+
+
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ):
@@ -276,8 +287,11 @@ def login_user(data: UserLogin):
     password_valid = password_hasher.verify(data.password, stored_hash)
     if user is None or not password_valid:
         LOGIN_ATTEMPTS.labels(result="failure").inc()
-        if redis_client.incr(failures_key) == 1:
+        failures = redis_client.incr(failures_key)
+        if failures == 1:
             redis_client.expire(failures_key, LOGIN_BLOCK_SECONDS)
+        if failures == LOGIN_MAX_ATTEMPTS:
+            add_login_alert(data.email, user, failures)
         raise HTTPException(
             status_code=401,
             detail="Nieprawidłowy email lub hasło",
