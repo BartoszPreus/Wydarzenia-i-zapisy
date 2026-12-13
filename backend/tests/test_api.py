@@ -158,6 +158,42 @@ def test_logowanie_zle_haslo_401():
     assert response.status_code == 401
 
 
+def test_logowanie_za_duzo_prob_429():
+    user = zaloz_konto()
+    for _ in range(backend.LOGIN_MAX_ATTEMPTS):
+        response = client.post(
+            "/api/auth/login",
+            json={"email": user["email"], "password": "ZleHasloZleHaslo123"},
+        )
+        assert response.status_code == 401
+
+    response = client.post(
+        "/api/auth/login",
+        json={"email": user["email"], "password": HASLO},
+    )
+    assert response.status_code == 429
+
+
+def test_za_duzo_prob_logowania_zapisuje_alert():
+    user = zaloz_konto()
+    for _ in range(backend.LOGIN_MAX_ATTEMPTS):
+        client.post(
+            "/api/auth/login",
+            json={"email": user["email"], "password": "ZleHasloZleHaslo123"},
+        )
+
+    with backend.get_connection() as conn:
+        alerty = conn.execute(
+            "SELECT alert_type, user_id, failed_attempts FROM alerts WHERE email = %s",
+            (user["email"],),
+        ).fetchall()
+
+    assert len(alerty) == 1
+    assert alerty[0]["alert_type"] == "login_bruteforce"
+    assert alerty[0]["user_id"] == user["id"]
+    assert alerty[0]["failed_attempts"] == backend.LOGIN_MAX_ATTEMPTS
+
+
 # ---------- GET /api/auth/me ----------
 
 def test_me_200():

@@ -1,4 +1,4 @@
-const API = "http://localhost:8000";
+const API = "";
 
 function pobierzToken() {
   return sessionStorage.getItem("access_token");

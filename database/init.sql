@@ -55,4 +55,13 @@ CREATE TABLE history (
     CHECK (num_nonnulls(registration_id, target_user_id) = 1)
 );
 
+CREATE TABLE alerts (
+    id SERIAL PRIMARY KEY,
+    alert_type VARCHAR(50) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    user_id INTEGER REFERENCES users(id),
+    failed_attempts INTEGER NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 COMMIT;

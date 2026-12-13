@@ -1,15 +1,20 @@
+import json
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
 
 import jwt
 import psycopg
+import redis
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import InvalidTokenError
+from prometheus_client import Counter
+from prometheus_fastapi_instrumentator import Instrumentator
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pwdlib import PasswordHash
@@ -85,6 +90,28 @@ app.add_middleware(
     allow_headers=["Content-Type", "Authorization"],
 )
 
+# --- Metryki dla Prometheusa (moduł 3) ---
+
+Instrumentator(
+    should_group_status_codes=False,
+    excluded_handlers=["/metrics", "/health"],
+).instrument(app).expose(app, include_in_schema=False)
+
+LOGIN_ATTEMPTS = Counter(
+    "app_login_attempts_total",
+    "Liczba prób logowania",
+    ["result"],
+)
+
+
+# --- Redis ---
+
+redis_client = redis.Redis(host="redis", decode_responses=True)
+
+EVENTS_CACHE_SECONDS = int(os.environ.get("EVENTS_CACHE_SECONDS", "30"))
+LOGIN_MAX_ATTEMPTS = int(os.environ.get("LOGIN_MAX_ATTEMPTS", "5"))
+LOGIN_BLOCK_SECONDS = int(os.environ.get("LOGIN_BLOCK_SECONDS", "60"))
+
 
 # --- Funkcje pomocnicze ---
 
@@ -116,6 +143,17 @@ def add_history(conn, action, actor_user_id, registration_id=None,
             Jsonb(new_data) if new_data is not None else None,
         ),
     )
+
+
+def add_login_alert(email, user, failed_attempts):
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO alerts (alert_type, email, user_id, failed_attempts)
+            VALUES ('login_bruteforce', %s, %s, %s)
+            """,
+            (email, user["id"] if user is not None else None, failed_attempts),
+        )
 
 
 def get_current_user(
@@ -154,8 +192,12 @@ def get_current_user(
 
 @app.get("/api/events")
 def get_events():
+    cached = redis_client.get("events")
+    if cached is not None:
+        return json.loads(cached)
+
     with get_connection() as conn:
-        return conn.execute(
+        events = conn.execute(
             """
             SELECT id, title, description, starts_at,
                    location, address, city, capacity
@@ -163,6 +205,13 @@ def get_events():
             ORDER BY starts_at
             """
         ).fetchall()
+
+    redis_client.set(
+        "events",
+        json.dumps(jsonable_encoder(events)),
+        ex=EVENTS_CACHE_SECONDS,
+    )
+    return events
 
 
 @app.get("/api/events/{event_id}")
@@ -218,6 +267,14 @@ def register_user(data: UserCreate):
 
 @app.post("/api/auth/login")
 def login_user(data: UserLogin):
+    failures_key = f"login_failures:{data.email}"
+    failures = redis_client.get(failures_key)
+    if failures is not None and int(failures) >= LOGIN_MAX_ATTEMPTS:
+        raise HTTPException(
+            status_code=429,
+            detail="Za dużo nieudanych prób logowania. Spróbuj ponownie później.",
+        )
+
     with get_connection() as conn:
         user = conn.execute(
             "SELECT id, password_hash FROM users WHERE email = %s",
@@ -229,11 +286,19 @@ def login_user(data: UserLogin):
     )
     password_valid = password_hasher.verify(data.password, stored_hash)
     if user is None or not password_valid:
+        LOGIN_ATTEMPTS.labels(result="failure").inc()
+        failures = redis_client.incr(failures_key)
+        if failures == 1:
+            redis_client.expire(failures_key, LOGIN_BLOCK_SECONDS)
+        if failures == LOGIN_MAX_ATTEMPTS:
+            add_login_alert(data.email, user, failures)
         raise HTTPException(
             status_code=401,
             detail="Nieprawidłowy email lub hasło",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    LOGIN_ATTEMPTS.labels(result="success").inc()
+    redis_client.delete(failures_key)
 
     token = jwt.encode(
         {
