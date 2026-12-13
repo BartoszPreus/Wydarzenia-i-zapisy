@@ -18,13 +18,13 @@ services:
 
   backend:
     build: ./backend
+    deploy:
+      replicas: ${BACKEND_REPLICAS:-3}
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-wydarzenia}
       POSTGRES_USER: ${POSTGRES_USER:-wydarzenia}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-12345}
-      JWT_SECRET: ${JWT_SECRET:-}
-    ports:
-      - "8000:8000"
+      JWT_SECRET: ${JWT_SECRET:-lokalny-klucz-jwt-do-zmiany-w-pliku-env}
     networks:
       - app_net
     depends_on:
@@ -39,7 +39,7 @@ services:
   frontend:
     build: ./frontend
     ports:
-      - "8080:80"
+      - "${FRONTEND_PORT:-8080}:80"
     networks:
       - app_net
     depends_on:

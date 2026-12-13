@@ -8,20 +8,20 @@ Aplikacja składa się z trzech usług uruchamianych przez Docker Compose (plus 
 
 ```text
  przeglądarka
-     |  http://localhost:8080 (strony HTML)
+     |  http://localhost:8080
      v
  [frontend: nginx] -- obraz z frontend/Dockerfile
-     |
- przeglądarka wywołuje API: http://localhost:8000 (JSON)
+     |  /          -> strony HTML/JS/CSS
+     |  /api/...   -> reverse proxy, ruch rozdzielany po kolei między kopie backendu
      v
- [backend: FastAPI + uvicorn] -- obraz z backend/Dockerfile
+ [backend x3: FastAPI + uvicorn] -- obraz z backend/Dockerfile
      |  sieć app_net (host "db", port 5432)
      v
  [db: postgres:17] -- wolumen db_data
 ```
 
-- **frontend**: statyczne strony HTML/JavaScript serwowane przez nginx (port `8080`). Strony komunikują się wyłącznie z API backendu.
-- **backend**: API w FastAPI (port `8000`). Łączy się z bazą przez sieć Compose pod nazwą hosta `db`.
+- **frontend**: nginx, który serwuje statyczne strony HTML/JavaScript (port `8080`) i przekazuje żądania `/api/...`, `/health` oraz `/docs` do backendu (konfiguracja `frontend/nginx.conf`). Strony i API są pod jednym adresem, więc przeglądarka nie wysyła zapytań CORS.
+- **backend**: API w FastAPI uruchamiane w kilku kopiach (domyślnie 3). Port backendu nie jest publikowany na zewnątrz, dostęp jest tylko przez nginx. Łączy się z bazą przez sieć Compose pod nazwą hosta `db`.
 - **db**: oficjalny obraz `postgres:17`. Port bazy nie jest publikowany na zewnątrz. Dane są trwałe dzięki nazwanemu wolumenowi `db_data`.
 - Wszystkie usługi należą do jawnie zdefiniowanej sieci `app_net` (driver `bridge`).
 - Kolejność startu wymuszają healthchecki i `depends_on: condition: service_healthy`.
@@ -35,7 +35,9 @@ Projekt ma domyślną konfigurację w `compose.yaml` i można go uruchomić bez 
 | `POSTGRES_DB` | `wydarzenia` |
 | `POSTGRES_USER` | `wydarzenia` |
 | `POSTGRES_PASSWORD` | `12345` |
-| `JWT_SECRET` | Losowy klucz generowany przy starcie backendu |
+| `JWT_SECRET` | `lokalny-klucz-jwt-do-zmiany-w-pliku-env` (wspólny dla wszystkich kopii backendu) |
+| `FRONTEND_PORT` | `8080` |
+| `BACKEND_REPLICAS` | `3` |
 | `PROMETHEUS_PORT` | `9090` |
 | `GRAFANA_PORT` | `3000` |
 | `GRAFANA_USER` | `admin` |
@@ -72,8 +74,8 @@ docker compose ps
 Adresy:
 
 - Frontend: http://localhost:8080
-- Lista wydarzeń w API: http://localhost:8000/api/events
-- Metryki backendu: http://localhost:8000/metrics
+- Lista wydarzeń w API: http://localhost:8080/api/events
+- Dokumentacja API (Swagger): http://localhost:8080/docs
 - Prometheus: http://localhost:9090
 - Grafana: http://localhost:3000 (login i hasło z `.env`, domyślnie `admin` / `admin`)
 
@@ -103,7 +105,7 @@ Testy obejmują każdy endpoint, każdy przypadek błędu (`400`, `401`, `404`, 
 
 ## API
 
-Backend jest dostępny pod adresem `http://localhost:8000`. Dane żądań i odpowiedzi API mają format JSON.
+API jest dostępne przez nginx pod adresem `http://localhost:8080` (ścieżki `/api/...` i `/health`). Dane żądań i odpowiedzi API mają format JSON.
 
 | Metoda | Ścieżka | Działanie | Kod sukcesu | Token |
 |---|---|---|---|---|
@@ -364,10 +366,10 @@ Wspólny kod stron jest w `app.js` (adres API, funkcja `api()` wysyłająca żą
 ```
 
 - **backend** wystawia `/metrics` (biblioteka `prometheus-fastapi-instrumentator`): liczbę żądań dla każdego endpointu z metodą i kodem odpowiedzi (`http_requests_total`) oraz czasy odpowiedzi (`http_request_duration_seconds`). Do tego własny licznik prób logowania `app_login_attempts_total` z etykietą `result` (`success` / `failure`). Żądania do `/metrics` i `/health` nie są liczone, żeby nie zaśmiecały wykresów.
-- **prometheus** (`prom/prometheus:v3.5.0`) co 5 sekund pobiera metryki z `backend:8000` przez sieć `app_net`. Konfiguracja: `monitoring/prometheus.yml`. Stan celu widać na http://localhost:9090/targets (`backend` ma status `UP`).
+- **prometheus** (`prom/prometheus:v3.5.0`) co 5 sekund pobiera metryki z każdej kopii backendu osobno: adresy kopii odczytuje z DNS Dockera (`dns_sd_configs`, nazwa `backend`). Konfiguracja: `monitoring/prometheus.yml`. Stan celów widać na http://localhost:9090/targets (każda kopia ma status `UP`). `/metrics` jest dostępne tylko wewnątrz sieci `app_net`, nginx go nie przekazuje.
 - **grafana** (`grafana/grafana:12.1.1`) wczytuje źródło danych i dashboard automatycznie z plików w `monitoring/grafana/`, więc po uruchomieniu nie trzeba nic klikać.
 
-Dashboard „Wydarzenia i zapisy” (http://localhost:3000/d/wydarzenia) ma 4 panele:
+Dashboard „Wydarzenia i zapisy” (http://localhost:3000/d/wydarzenia) ma 5 paneli:
 
 | Panel | Zapytanie PromQL |
 |---|---|
@@ -375,12 +377,41 @@ Dashboard „Wydarzenia i zapisy” (http://localhost:3000/d/wydarzenia) ma 4 pa
 | Kody odpowiedzi (na sekundę) | `sum by (status) (rate(http_requests_total[1m]))` |
 | Czas odpowiedzi – 95. percentyl | `histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[1m])))` |
 | Próby logowania (łącznie od startu backendu) | `sum by (result) (app_login_attempts_total)` |
+| Żądania na sekundę – podział na kopie backendu | `sum by (instance) (rate(http_requests_total[1m]))` |
 
 Metryki są trzymane w pamięci backendu i Prometheusa, więc po `docker compose down` wykresy zaczynają się od zera.
 
+## Skalowanie (nginx + kilka kopii backendu)
+
+Backend jest bezstanowy: nie przechowuje sesji, a każde żądanie niesie token JWT. Wszystkie kopie podpisują i sprawdzają tokeny tym samym kluczem `JWT_SECRET`, więc dowolna kopia obsłuży dowolne żądanie. Dane są tylko w PostgreSQL.
+
+- Liczba kopii: `deploy.replicas` w `compose.yaml` (zmienna `BACKEND_REPLICAS`, domyślnie 3). Można ją zmienić bez edycji plików:
+
+  ```powershell
+  $env:BACKEND_REPLICAS=5; docker compose up -d
+  ```
+
+  albo jednorazowo: `docker compose up -d --scale backend=5`.
+- nginx (`frontend/nginx.conf`) pyta DNS Dockera (`127.0.0.11`) o adresy usługi `backend` co 5 sekund i przekazuje do nich żądania po kolei, więc nowe kopie dostają ruch bez restartu nginx.
+
+Test obciążeniowy (3000 żądań, 30 równocześnie, narzędzie `ab` z obrazu `httpd`, uruchamiane w sieci projektu):
+
+```powershell
+docker run --rm --network wydarzenia-i-zapisy_app_net httpd:2.4-alpine ab -n 3000 -c 30 http://frontend/api/events
+```
+
+Rozkład żądań między kopie w logach:
+
+```powershell
+docker compose logs backend | Select-String "GET /api/events" | ForEach-Object { ($_ -split '\s+')[0] } | Group-Object | Select-Object Count, Name
+```
+
+Ten sam rozkład widać w Grafanie, w panelu „Żądania na sekundę – podział na kopie backendu”.
+
+
 ## Scenariusz sprawdzenia
 
-1. `docker compose up -d --build`, a następnie `docker compose ps`: `db` i `backend` mają status `healthy`.
+1. `docker compose up -d --build`, a następnie `docker compose ps`: `db` i trzy kopie `backend` mają status `healthy`.
 2. `docker compose exec backend python -m pytest -v`: wszystkie testy przechodzą.
 3. Na http://localhost:8080 wejść w szczegóły wydarzenia: bez logowania widać tylko przyciski „Zaloguj się” / „Załóż konto”.
 4. Założyć konto, zalogować się (powrót na to samo wydarzenie) i zapisać się. Po odświeżeniu strony nadal widać zapis i przycisk „Anuluj zapis”.
@@ -388,6 +419,7 @@ Metryki są trzymane w pamięci backendu i Prometheusa, więc po `docker compose
 6. W „Historia zmian” widoczne są wpisy „zapis na wydarzenie”, „edycja danych” i „anulowanie (archiwum)” z autorem, czasem oraz danymi przed i po zmianie.
 7. `docker compose down` i ponowne `docker compose up -d`: dane i historia są zachowane.
 8. Na http://localhost:3000/d/wydarzenia (Grafana) widać ruch z poprzednich kroków, kody odpowiedzi i próby logowania.
+9. Test obciążeniowy z sekcji „Skalowanie”: `Failed requests: 0`, a w logach i w Grafanie ruch rozłożony równo między kopie backendu.
 
 ## Wykorzystanie AI
 
