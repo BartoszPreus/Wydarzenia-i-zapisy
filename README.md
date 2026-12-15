@@ -6,21 +6,6 @@ Projekt na przedmiot Metody Wirtualizacji. Aplikacja pozwala założyć konto, z
 
 Aplikacja składa się z czterech usług uruchamianych przez Docker Compose (plus dwóch usług monitoringu opisanych w sekcji [Monitoring](#monitoring-prometheus--grafana)):
 
-```text
- przeglądarka
-     |  http://localhost:8080
-     v
- [frontend: nginx] -- obraz z frontend/Dockerfile
-     |  /          -> strony HTML/JS/CSS
-     |  /api/...   -> reverse proxy, ruch rozdzielany po kolei między kopie backendu
-     v
- [backend x3: FastAPI + uvicorn] -- obraz z backend/Dockerfile
-     |  sieć app_net
-     +--> [redis: redis:8.2-alpine] -- cache listy wydarzeń, liczniki nieudanych logowań
-     v
- [db: postgres:17] -- wolumen db_data
-```
-
 - **frontend**: nginx, który serwuje statyczne strony HTML/JavaScript (port `8080`) i przekazuje żądania `/api/...`, `/health` oraz `/docs` do backendu (konfiguracja `frontend/nginx.conf`). Strony i API są pod jednym adresem, więc przeglądarka nie wysyła zapytań CORS.
 - **backend**: API w FastAPI uruchamiane w kilku kopiach (domyślnie 3). Port backendu nie jest publikowany na zewnątrz, dostęp jest tylko przez nginx. Łączy się z bazą przez sieć Compose pod nazwą hosta `db`.
 - **db**: oficjalny obraz `postgres:17`. Port bazy nie jest publikowany na zewnątrz. Dane są trwałe dzięki nazwanemu wolumenowi `db_data`.
@@ -367,10 +352,6 @@ Wspólny kod stron jest w `app.js` (adres API, funkcja `api()` wysyłająca żą
 
 ## Monitoring (Prometheus + Grafana)
 
-```text
- [backend] /metrics  <-- co 5 s pobiera -- [prometheus]  <-- zapytania -- [grafana]
-```
-
 - **backend** wystawia `/metrics` (biblioteka `prometheus-fastapi-instrumentator`): liczbę żądań dla każdego endpointu z metodą i kodem odpowiedzi (`http_requests_total`) oraz czasy odpowiedzi (`http_request_duration_seconds`). Do tego własny licznik prób logowania `app_login_attempts_total` z etykietą `result` (`success` / `failure`). Żądania do `/metrics` i `/health` nie są liczone, żeby nie zaśmiecały wykresów.
 - **prometheus** (`prom/prometheus:v3.5.0`) co 5 sekund pobiera metryki z każdej kopii backendu osobno: adresy kopii odczytuje z DNS Dockera (`dns_sd_configs`, nazwa `backend`). Konfiguracja: `monitoring/prometheus.yml`. Stan celów widać na http://localhost:9090/targets (każda kopia ma status `UP`). `/metrics` jest dostępne tylko wewnątrz sieci `app_net`, nginx go nie przekazuje.
 - **grafana** (`grafana/grafana:12.1.1`) wczytuje źródła danych (Prometheus i PostgreSQL) oraz dashboard automatycznie z plików w `monitoring/grafana/`, więc po uruchomieniu nie trzeba nic klikać. Dane logowania do bazy dostaje przez zmienne środowiskowe z `compose.yaml`, więc w plikach konfiguracyjnych nie ma hasła.
@@ -400,20 +381,6 @@ Backend jest bezstanowy: nie przechowuje sesji, a każde żądanie niesie token 
 
   albo jednorazowo: `docker compose up -d --scale backend=5`.
 - nginx (`frontend/nginx.conf`) pyta DNS Dockera (`127.0.0.11`) o adresy usługi `backend` co 5 sekund i przekazuje do nich żądania po kolei, więc nowe kopie dostają ruch bez restartu nginx.
-
-Test obciążeniowy (3000 żądań, 30 równocześnie, narzędzie `ab` z obrazu `httpd`, uruchamiane w sieci projektu):
-
-```powershell
-docker run --rm --network wydarzenia-i-zapisy_app_net httpd:2.4-alpine ab -n 3000 -c 30 http://frontend/api/events
-```
-
-Rozkład żądań między kopie w logach:
-
-```powershell
-docker compose logs backend | Select-String "GET /api/events" | ForEach-Object { ($_ -split '\s+')[0] } | Group-Object | Select-Object Count, Name
-```
-
-Ten sam rozkład widać w Grafanie, w panelu „Żądania na sekundę – podział na kopie backendu”.
 
 ## Redis (cache i limit prób logowania)
 
@@ -446,26 +413,10 @@ docker compose exec db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -c \"SELECT
 
 Tabela jest tworzona przez `database/init.sql`. W istniejącej bazie trzeba ją utworzyć od nowa poleceniem `docker compose down -v` (usuwa dane).
 
-## Scenariusz sprawdzenia
-
-1. `docker compose up -d --build`, a następnie `docker compose ps`: `db` i trzy kopie `backend` mają status `healthy`.
-2. `docker compose exec backend python -m pytest -v`: wszystkie testy przechodzą.
-3. Na http://localhost:8080 wejść w szczegóły wydarzenia: bez logowania widać tylko przyciski „Zaloguj się” / „Załóż konto”.
-4. Założyć konto, zalogować się (powrót na to samo wydarzenie) i zapisać się. Po odświeżeniu strony nadal widać zapis i przycisk „Anuluj zapis”.
-5. W „Moje zgłoszenia” edytować dane zgłoszenia, a następnie je anulować.
-6. W „Historia zmian” widoczne są wpisy „zapis na wydarzenie”, „edycja danych” i „anulowanie (archiwum)” z autorem, czasem oraz danymi przed i po zmianie.
-7. `docker compose down` i ponowne `docker compose up -d`: dane i historia są zachowane.
-8. Na http://localhost:3000/d/wydarzenia (Grafana) widać ruch z poprzednich kroków, kody odpowiedzi i próby logowania.
-9. Test obciążeniowy z sekcji „Skalowanie”: `Failed requests: 0`, a w logach i w Grafanie ruch rozłożony równo między kopie backendu.
-10. Sześć razy wpisać złe hasło do jednego konta: piąta próba kończy się `401`, szósta `429` („Za dużo nieudanych prób logowania”). Po minucie można zalogować się ponownie.
-11. W Grafanie, w tabeli „Alerty bezpieczeństwa – zgadywanie haseł”, widać alert z kroku 10 (email, id konta, 5 nieudanych prób, czas).
-
 ## Wykorzystanie AI
 
-Podczas pracy nad projektem korzystaliśmy z narzędzi AI:
+AI było w tym projekcie narzędziem, tak jak Docker czy Git:
 
-- testy automatyczne w `backend/tests/test_api.py` zostały wygenerowane z pomocą AI,
-- szablon wizualny strony (kolory, fonty, układ widoków) został wygenerowany w Google Stitch, a następnie przeniesiony na własny arkusz `frontend/src/style.css` (bez kodu wygenerowanego przez Stitch),
-- asystent AI pomagał też przy propozycjach kodu, wyszukiwaniu błędów i redagowaniu dokumentacji.
-
-Każdą zmianę czytaliśmy ze zrozumieniem, uruchamialiśmy i sprawdzaliśmy (ręcznie oraz testami) przed commitem. Odpowiedzialność za ostateczny kształt kodu ponosi zespół.
+- **Testy**: AI pomogło napisać testy automatyczne w `backend/tests/test_api.py`. Testy mają powtarzalną budowę, więc szybko powstało ich dużo i sprawdzają znacznie więcej przypadków niż przy pisaniu każdego od zera.
+- **Wygląd**: kolory, fonty i układ widoków zaprojektowaliśmy w Google Stitch, narzędziu Google do projektowania interfejsów, a potem przenieśliśmy ten projekt do własnego arkusza `frontend/src/style.css`.
+- **Kod i dokumentacja**: asystent AI pomagał przy propozycjach rozwiązań i szukaniu błędów oraz przy dokumentacji. README zostało dzięki niemu uporządkowane tak, żeby dało się je szybko przeczytać.
