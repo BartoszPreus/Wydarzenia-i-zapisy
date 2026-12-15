@@ -9,7 +9,6 @@ import redis
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import InvalidTokenError
@@ -82,13 +81,6 @@ async def validation_error_handler(request, exc):
         content={"detail": "Nieprawidłowe dane wejściowe"},
     )
 
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["Content-Type", "Authorization"],
-)
 
 # --- Metryki dla Prometheusa (moduł 3) ---
 
@@ -164,7 +156,6 @@ def get_current_user(
         detail="Brak lub nieprawidłowy token",
         headers={"WWW-Authenticate": "Bearer"},
     )
-
     if credentials is None:
         raise auth_error
     try:
